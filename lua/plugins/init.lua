@@ -57,26 +57,4 @@ return {
     end,
   },
 
-  {
-    "CopilotC-Nvim/CopilotChat.nvim",
-    dependencies = {
-      { "github/copilot.vim" },   -- you are using official copilot.vim
-      { "nvim-lua/plenary.nvim" },
-    },
-    lazy = false,
-    config = function()
-      require("CopilotChat").setup({
-        window = {
-          layout = "vertical",  -- VSCode-like vertical sidebar
-          width = 40,           -- adjust to your taste
-          border = "single",
-        },
-        mappings = {
-          complete = {
-            insert = "<Tab>"   -- optional: tab cycles completions on chat input
-          }
-        },
-      })
-    end,
-  },
 }
