@@ -30,16 +30,6 @@ M.ui = {
   statusline = {
     theme = "vscode",
 
-    overriden_modules = function()
-      local copilot = require("utils.copilot")
-
-      return {
-        CopilotStatus = function()
-          return copilot.status()
-        end,
-      }
-    end,
-
     components = {
       active = {
         {
@@ -53,7 +43,6 @@ M.ui = {
         },
 
         {
-          "CopilotStatus",
           "lsp_msg",
           "lsp",
           "diagnostics",
@@ -71,20 +60,5 @@ M.ui = {
     },
   },
 }
--- M.ui = {
---   statusline = {
---     theme = "vscode",
---
---     overriden_modules = function()
---       local copilot = require("utils.copilot")
---
---       return {
---         LSP_status = function()
---           return copilot.status()
---         end,
---       }
---     end,
---   },
--- }
 
 return M
