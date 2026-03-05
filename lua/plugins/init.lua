@@ -49,10 +49,6 @@ return {
   -- 	},
   -- },
   {
-    "github/copilot.vim",
-    lazy = false,
-  },
-  {
     "nvim-pack/nvim-spectre",
     lazy = false,
     dependencies = { "nvim-lua/plenary.nvim" },
