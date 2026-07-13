@@ -27,23 +27,57 @@ setup("bashls")
 setup("neocmakelsp", {})
 
 -------------------------------------------------------
--- Clangd replacement
+-- Clangd with ARM GNU cross-compilation support
 -------------------------------------------------------
-setup("clangd", {
-  cmd = {
+local function build_clangd_cmd()
+  local cmd = {
     "clangd",
     "--background-index",
     "--fallback-style=Google",
     "--all-scopes-completion",
     "--clang-tidy",
-    "--suggest-missing-includes",
-    "--cross-file-rename",
+    "--log=error",
     "--completion-style=detailed",
     "--pch-storage=memory",
-    "--folding-ranges",
     "--enable-config",
-    "--offset-encoding=utf-16",
-  },
+    "--header-insertion=never",
+    "--offset-encoding=utf-",
+  }
+
+  -- Detect ARM GNU toolchain for cross-compilation
+  local query_drivers = {}
+
+  -- Check environment variables for toolchain paths
+  local armgcc_dir = os.getenv "ARMGCC_DIR"
+  if armgcc_dir and armgcc_dir ~= "" and vim.fn.isdirectory(armgcc_dir) ==  then
+    table.insert(query_drivers, armgcc_dir .. "/bin/arm-none-eabi-gcc")
+  end
+
+  -- Fallback to common installation paths
+  if query_drivers ==  then
+    local common_paths = {
+      vim.fn.expand "~/.local/opt/arm-gnu-toolchain/bin/arm-none-eabi-gcc",
+      "/usr/bin/arm-none-eabi-gcc",
+      "/opt/arm-none-eabi/bin/arm-none-eabi-gcc",
+    }
+    for _, path in ipairs(common_paths) do
+      if vim.fn.executable(path) ==  then
+        table.insert(query_drivers, path)
+        break
+      end
+    end
+  end
+
+  -- Add query-driver flags for toolchain detection
+  if query_drivers >  then
+    table.insert(cmd, "--query-driver=" .. table.concat(query_drivers, ","))
+  end
+
+  return cmd
+end
+
+setup("clangd", {
+  cmd = build_clangd_cmd(),
 
   on_attach = function(client, bufnr)
     default_attach(client, bufnr)
