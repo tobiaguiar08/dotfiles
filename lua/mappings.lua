@@ -38,6 +38,12 @@ map("v", "<leader>s", function()
   require("spectre").open_visual({ select_word = true })
 end, { desc = "Spectre: search selection" })
 
+-- pi.nvim
+map("n", "<leader>ai", ":PiAsk<CR>", { desc = "Pi: ask with buffer context" })
+map("v", "<leader>ai", ":PiAskSelection<CR>", { desc = "Pi: ask with selection" })
+map("n", "<leader>ax", ":PiCancel<CR>", { desc = "Pi: cancel request" })
+map("n", "<leader>al", ":PiLog<CR>", { desc = "Pi: open session log" })
+
 -- Increase width
 map("n", "<C-Right>", "<cmd>vertical resize +3<cr>", { desc = "Increase window width" })
 
