@@ -49,19 +49,19 @@ local function build_clangd_cmd()
 
   -- Check environment variables for toolchain paths
   local armgcc_dir = os.getenv "ARMGCC_DIR"
-  if armgcc_dir and armgcc_dir ~= "" and vim.fn.isdirectory(armgcc_dir) ==  then
+  if armgcc_dir and armgcc_dir ~= "" and vim.fn.isdirectory(armgcc_dir) == 1 then
     table.insert(query_drivers, armgcc_dir .. "/bin/arm-none-eabi-gcc")
   end
 
   -- Fallback to common installation paths
-  if query_drivers ==  then
+  if #query_drivers == 0 then
     local common_paths = {
       vim.fn.expand "~/.local/opt/arm-gnu-toolchain/bin/arm-none-eabi-gcc",
       "/usr/bin/arm-none-eabi-gcc",
       "/opt/arm-none-eabi/bin/arm-none-eabi-gcc",
     }
     for _, path in ipairs(common_paths) do
-      if vim.fn.executable(path) ==  then
+      if vim.fn.executable(path) == 1 then
         table.insert(query_drivers, path)
         break
       end
@@ -69,7 +69,7 @@ local function build_clangd_cmd()
   end
 
   -- Add query-driver flags for toolchain detection
-  if query_drivers >  then
+  if #query_drivers > 0 then
     table.insert(cmd, "--query-driver=" .. table.concat(query_drivers, ","))
   end
 
