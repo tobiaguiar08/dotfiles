@@ -1,5 +1,5 @@
 return {
-  "coder/claudecode.nvim",
+  "tobiaguiar08/claudecode.nvim",
   dependencies = { "folke/snacks.nvim" },
   config = true,
   -- `cmd` lets lazy.nvim create command stubs that load the plugin on first use,
