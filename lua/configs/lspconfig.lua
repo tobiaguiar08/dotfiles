@@ -24,7 +24,7 @@ setup("cssls")
 setup("bashls")
 
 -- CMake
-setup("neocmakelsp", {})
+setup("neocmake", {})
 
 -------------------------------------------------------
 -- Clangd with ARM GNU cross-compilation support
@@ -90,3 +90,5 @@ setup("clangd", {
     vim.keymap.set("n", "<leader>lm", "<cmd>ClangdMemoryUsage<cr>", opts)
   end,
 })
+
+vim.lsp.enable({ "html", "cssls", "bashls", "neocmake", "clangd" })
