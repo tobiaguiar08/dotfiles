@@ -41,7 +41,6 @@ local function build_clangd_cmd()
     "--pch-storage=memory",
     "--enable-config",
     "--header-insertion=never",
-    "--offset-encoding=utf-",
   }
 
   -- Detect ARM GNU toolchain for cross-compilation
@@ -77,7 +76,61 @@ local function build_clangd_cmd()
 end
 
 setup("clangd", {
-  cmd = build_clangd_cmd(),
+  root_dir = function(bufnr, on_dir)
+    local compile_commands = require "configs.compile_commands"
+    local root = compile_commands.find_root_and_compdb(bufnr)
+    if not root then
+      root = vim.fs.root(bufnr, {
+        ".clangd",
+        ".clang-tidy",
+        ".clang-format",
+        "compile_commands.json",
+        "compile_flags.txt",
+        "configure.ac",
+        ".git",
+      })
+    end
+    if root then
+      on_dir(root)
+    end
+  end,
+
+  cmd = function(dispatchers, config)
+    local compile_commands = require "configs.compile_commands"
+    local argv = build_clangd_cmd()
+
+    -- Pull any --query-driver already produced by build_clangd_cmd() (the ARM
+    -- fallback) out of argv so it can be merged with compdb-derived drivers
+    -- into a single flag instead of two competing ones.
+    local drivers = {}
+    for i = #argv, 1, -1 do
+      local val = argv[i]:match "^%-%-query%-driver=(.+)$"
+      if val then
+        table.remove(argv, i)
+        for path in val:gmatch "[^,]+" do
+          drivers[path] = true
+        end
+      end
+    end
+
+    local compdb = config.root_dir and compile_commands.compdb_for_root(config.root_dir)
+    if compdb then
+      for _, path in ipairs(compile_commands.query_drivers_for(compdb, config.root_dir)) do
+        drivers[path] = true
+      end
+    end
+
+    local merged = vim.tbl_keys(drivers)
+    table.sort(merged)
+    if #merged > 0 then
+      table.insert(argv, "--query-driver=" .. table.concat(merged, ","))
+    end
+    if compdb then
+      table.insert(argv, "--compile-commands-dir=" .. vim.fs.dirname(compdb))
+    end
+
+    return vim.lsp.rpc.start(argv, dispatchers)
+  end,
 
   on_attach = function(client, bufnr)
     default_attach(client, bufnr)
