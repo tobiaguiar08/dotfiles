@@ -4,7 +4,7 @@
 
 local M = {}
 
-local MAX_WALK_DEPTH = 10
+local MAX_WALK_DEPTH = 32
 
 ---Find the best compile_commands.json directly inside `dir`.
 ---Checks `dir/compile_commands.json`, `dir/build/compile_commands.json`, and
@@ -54,6 +54,8 @@ end
 ---from the buffer's directory and checking out-of-tree build layouts at each
 ---level (not just a direct ancestor check, since compile_commands.json is
 ---commonly a sibling of the source tree rather than an ancestor of it).
+---Gives up after MAX_WALK_DEPTH levels: a directory more than that many levels
+---below the project root falls through to the vim.fs.root fallback instead.
 ---@param bufnr number
 ---@return string|nil root_dir
 ---@return string|nil compdb_path
