@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+WORKSPACE_FILE=${WORKSPACE_FILE:-$HOME/.config/zsh/workspaces.json}
+DRY_RUN=${WORKSPACE_PICKER_DRY_RUN:-0}
+
+workspace_rows() {
+  python3 - "$WORKSPACE_FILE" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, 'r', encoding='utf-8') as fh:
+    data = json.load(fh)
+
+for item in data:
+    name = str(item.get('name', '')).strip()
+    wpath = str(item.get('path', '')).strip()
+    desc = str(item.get('description', '')).strip()
+    tmux_session = str(item.get('tmux_session', '')).strip()
+    tags = item.get('tags', []) or []
+    tag_str = ', '.join(str(t).strip() for t in tags if str(t).strip())
+    if not name or not wpath:
+        continue
+    pieces = [f'📦  {name}', wpath]
+    if desc:
+        pieces.append(desc)
+    if tmux_session:
+        pieces.append(f'tmux: {tmux_session}')
+    if tag_str:
+        pieces.append(f'tags: {tag_str}')
+    print(f"{name}\t{wpath}\t{tmux_session}\t" + "  │  ".join(pieces))
+PY
+}
+
+preview_workspace() {
+  local name=${1:-}
+  local path=${2:-}
+  local tmux_session=${3:-}
+
+  [[ -n "$name" && -n "$path" ]] || return 0
+
+  printf 'Workspace: %s\n' "$name"
+  printf 'Path: %s\n' "$path"
+  if [[ -n "$tmux_session" ]]; then
+    printf 'tmux session: %s\n' "$tmux_session"
+  fi
+  printf '\nActions\n'
+  printf '  Enter  -> cd to workspace\n'
+  printf '  Ctrl-T -> open/switch tmux session for workspace\n'
+  printf '  Ctrl-G -> Goose in workspace (new tmux window if inside tmux, current shell otherwise)\n\n'
+
+  if [[ ! -d "$path" ]]; then
+    printf 'Status: path does not exist\n'
+    return 0
+  fi
+
+  if command -v eza >/dev/null 2>&1; then
+    eza --tree --level=2 --group-directories-first --icons=auto --color=always "$path"
+    return 0
+  fi
+  if command -v exa >/dev/null 2>&1; then
+    exa --tree --level=2 --group-directories-first --icons=auto --color=always "$path"
+    return 0
+  fi
+  command tree -C -L 2 -- "$path" 2>/dev/null || command ls -la --color=always "$path" 2>/dev/null || command ls -la "$path"
+}
+
+run_tmux() {
+  if [[ "$DRY_RUN" == "1" ]]; then
+    printf 'DRY-RUN:'
+    printf ' %q' "$@"
+    printf '\n'
+    return 0
+  fi
+  "$@"
+}
+
+session_name_for() {
+  local name=${1:-}
+  local tmux_session=${2:-}
+
+  if [[ -n "$tmux_session" ]]; then
+    printf '%s\n' "$tmux_session"
+    return 0
+  fi
+
+  printf '%s\n' "$name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//; s/-{2,}/-/g'
+}
+
+run_action() {
+  local action=${1:-cd}
+  local name=${2:-}
+  local path=${3:-}
+  local tmux_session=${4:-}
+  local session_name
+
+  [[ -n "$name" && -n "$path" ]] || return 1
+
+  case "$action" in
+    cd)
+      printf '%s\n' "$path"
+      ;;
+    tmux)
+      session_name=$(session_name_for "$name" "$tmux_session")
+      if [[ -n "${TMUX:-}" ]]; then
+        if tmux has-session -t "$session_name" 2>/dev/null; then
+          run_tmux tmux switch-client -t "$session_name"
+        else
+          run_tmux tmux new-session -d -s "$session_name" -c "$path"
+          run_tmux tmux switch-client -t "$session_name"
+        fi
+      else
+        if [[ "$DRY_RUN" == "1" ]]; then
+          printf 'DRY-RUN: tmux new-session -A -s %q -c %q\n' "$session_name" "$path"
+        else
+          exec tmux new-session -A -s "$session_name" -c "$path"
+        fi
+      fi
+      ;;
+    goose)
+      if [[ -n "${TMUX:-}" ]]; then
+        run_tmux tmux new-window -c "$path" 'goose session'
+      else
+        if [[ "$DRY_RUN" == "1" ]]; then
+          printf 'DRY-RUN: cd %q && goose session\n' "$path"
+        else
+          builtin cd -- "$path"
+          exec goose session
+        fi
+      fi
+      ;;
+    *)
+      printf 'Unknown workspace action: %s\n' "$action" >&2
+      return 2
+      ;;
+  esac
+}
+
+pick_workspace() {
+  local output action selected name path tmux_session display
+  local -a lines=()
+
+  output=$(workspace_rows | fzf \
+    --height=85% \
+    --layout=reverse \
+    --border \
+    --delimiter=$'\t' \
+    --with-nth=4 \
+    --expect=ctrl-t,ctrl-g \
+    --prompt='workspace > ' \
+    --preview-window='right,60%,border-left,wrap' \
+    --bind='alt-j:preview-down,alt-k:preview-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up' \
+    --header=$'Enter = cd to workspace\nCtrl-T = tmux session for workspace\nCtrl-G = Goose in workspace\nAlt-J/K = preview line scroll\nCtrl-F/B = preview page scroll\nCtrl-C/Esc = cancel' \
+    --preview="$0 --preview {1} {2} {3}") || return $?
+
+  mapfile -t lines <<< "$output"
+
+  case "${lines[0]:-}" in
+    ctrl-t)
+      action=tmux
+      selected=${lines[1]:-}
+      ;;
+    ctrl-g)
+      action=goose
+      selected=${lines[1]:-}
+      ;;
+    '')
+      action=cd
+      selected=${lines[1]:-${lines[0]:-}}
+      ;;
+    *)
+      action=cd
+      selected=${lines[0]:-}
+      ;;
+  esac
+
+  [[ -n "$selected" ]] || return 1
+
+  IFS=$'\t' read -r name path tmux_session display <<< "$selected"
+  run_action "$action" "$name" "$path" "$tmux_session"
+}
+
+main() {
+  case "${1:-}" in
+    --list)
+      workspace_rows
+      ;;
+    --preview)
+      preview_workspace "${2:-}" "${3:-}" "${4:-}"
+      ;;
+    --run)
+      run_action "${2:-cd}" "${3:-}" "${4:-}" "${5:-}"
+      ;;
+    '')
+      pick_workspace
+      ;;
+    *)
+      printf 'Usage: %s [--list | --preview <name> <path> <tmux_session> | --run <action> <name> <path> [tmux_session]]\n' "$0" >&2
+      return 2
+      ;;
+  esac
+}
+
+main "$@"

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODE=${1:-}
+shift || true
+
+preview_file() {
+  local target=${1:-}
+
+  [[ -n "$target" ]] || return 0
+
+  if [[ -d "$target" ]]; then
+    if command -v eza >/dev/null 2>&1; then
+      eza --group-directories-first --icons=auto --color=always "$target"
+      return 0
+    fi
+    if command -v exa >/dev/null 2>&1; then
+      exa --group-directories-first --icons=auto --color=always "$target"
+      return 0
+    fi
+    command ls -la --color=always "$target" 2>/dev/null || command ls -la "$target"
+    return 0
+  fi
+
+  if command -v bat >/dev/null 2>&1; then
+    bat --paging=never --style=plain --color=always --line-range=:200 -- "$target"
+    return 0
+  fi
+  if command -v batcat >/dev/null 2>&1; then
+    batcat --paging=never --style=plain --color=always --line-range=:200 -- "$target"
+    return 0
+  fi
+
+  sed -n '1,200p' -- "$target" 2>/dev/null || command cat -- "$target"
+}
+
+preview_dir() {
+  local target=${1:-}
+
+  [[ -n "$target" ]] || return 0
+
+  if command -v eza >/dev/null 2>&1; then
+    eza --tree --level=2 --group-directories-first --icons=auto --color=always "$target"
+    return 0
+  fi
+  if command -v exa >/dev/null 2>&1; then
+    exa --tree --level=2 --group-directories-first --icons=auto --color=always "$target"
+    return 0
+  fi
+  command tree -C -L 2 -- "$target" 2>/dev/null || command ls -la --color=always "$target" 2>/dev/null || command ls -la "$target"
+}
+
+pick_files() {
+  local picker
+
+  if command -v rg >/dev/null 2>&1; then
+    picker='rg --files --hidden -g !.git'
+  elif command -v fdfind >/dev/null 2>&1; then
+    picker='fdfind --type f --hidden --exclude .git .'
+  else
+    picker='find . -type f -not -path "*/.git/*" -printf "%P\n"'
+  fi
+
+  eval "$picker" | fzf \
+    --multi \
+    --height=85% \
+    --layout=reverse \
+    --border \
+    --prompt='files > ' \
+    --preview-window='right,60%,border-left,wrap' \
+    --bind='alt-j:preview-down,alt-k:preview-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up' \
+    --header=$'Enter = insert selected file path(s)\nTab = mark multiple\nAlt-J/K = preview line scroll\nCtrl-F/B = preview page scroll\nCtrl-C/Esc = cancel' \
+    --preview="$0 preview-file {}"
+}
+
+pick_dirs() {
+  local picker
+
+  if command -v fdfind >/dev/null 2>&1; then
+    picker='printf ".\n"; fdfind --type d --hidden --exclude .git .'
+  else
+    picker='printf ".\n"; find . -type d -not -path "*/.git/*" -printf "%P\n"'
+  fi
+
+  eval "$picker" | awk 'NF || $0=="."' | fzf \
+    --height=85% \
+    --layout=reverse \
+    --border \
+    --prompt='dirs > ' \
+    --preview-window='right,60%,border-left,wrap' \
+    --bind='alt-j:preview-down,alt-k:preview-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up' \
+    --header=$'Enter = cd to selected directory\nAlt-J/K = preview line scroll\nCtrl-F/B = preview page scroll\nCtrl-C/Esc = cancel' \
+    --preview="$0 preview-dir {}"
+}
+
+case "$MODE" in
+  preview-file)
+    preview_file "${1:-}"
+    ;;
+  preview-dir)
+    preview_dir "${1:-}"
+    ;;
+  files)
+    pick_files
+    ;;
+  dirs)
+    pick_dirs
+    ;;
+  *)
+    printf 'Usage: %s {files|dirs|preview-file|preview-dir} [path]\n' "$0" >&2
+    exit 2
+    ;;
+esac

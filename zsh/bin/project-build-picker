@@ -1,0 +1,896 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CONFIG_BASENAME="${PROJECT_BUILD_CONFIG_BASENAME:-.project-build.zsh}"
+DRY_RUN=${PROJECT_BUILD_PICKER_DRY_RUN:-0}
+
+# Search parent directories for the nearest project-local build definition.
+find_config() {
+  local start="${1:-$PWD}"
+  local dir
+
+  if [[ ! -d "$start" ]]; then
+    start=$(dirname "$start")
+  fi
+
+  dir=$(cd "$start" && pwd -P)
+
+  while true; do
+    if [[ -f "$dir/$CONFIG_BASENAME" ]]; then
+      printf '%s\n' "$dir/$CONFIG_BASENAME"
+      return 0
+    fi
+
+    if [[ "$dir" == "/" ]]; then
+      break
+    fi
+
+    dir=$(dirname "$dir")
+  done
+
+  return 1
+}
+
+project_has_function() {
+  declare -F "$1" >/dev/null 2>&1
+}
+
+require_project_function() {
+  local name="${1:-}"
+
+  if ! project_has_function "$name"; then
+    printf 'Missing required function %s in %s\n' "$name" "${PROJECT_BUILD_CONFIG_PATH:-<unknown>}" >&2
+    return 1
+  fi
+}
+
+# Load the project-local shell file and normalize the shared picker strings.
+# The project file supplies the domain-specific behavior; this wrapper stays
+# generic and only orchestrates the menu flow.
+load_project() {
+  local start="${1:-$PWD}"
+  local config_path="${PROJECT_BUILD_CONFIG_PATH:-}"
+
+  if [[ -z "$config_path" ]]; then
+    if ! config_path=$(find_config "$start"); then
+      printf 'No %s found from %s upward.\n' "$CONFIG_BASENAME" "$start" >&2
+      return 1
+    fi
+  fi
+
+  # shellcheck disable=SC1090
+  source "$config_path"
+
+  export PROJECT_BUILD_CONFIG_PATH="$config_path"
+  export PROJECT_BUILD_ROOT="${PROJECT_BUILD_ROOT:-$(cd "$(dirname "$config_path")" && pwd -P)}"
+  export PROJECT_BUILD_NAME="${PROJECT_BUILD_NAME:-$(basename "$PROJECT_BUILD_ROOT")}"
+
+  export PROJECT_BUILD_TARGET_PROMPT="${PROJECT_BUILD_TARGET_PROMPT:-${PROJECT_BUILD_PROMPT:-build target > }}"
+  export PROJECT_BUILD_TARGET_HEADER="${PROJECT_BUILD_TARGET_HEADER:-${PROJECT_BUILD_HEADER:-$'Type to filter build targets\nEnter = choose target\nAlt-J/K = preview line scroll\nCtrl-F/B = preview page scroll\nCtrl-C/Esc = cancel'}}"
+  export PROJECT_BUILD_ACTION_PROMPT="${PROJECT_BUILD_ACTION_PROMPT:-build action > }"
+  export PROJECT_BUILD_ACTION_HEADER="${PROJECT_BUILD_ACTION_HEADER:-$'Type to filter actions (build / flash / build+flash)\nEnter = run in current shell\nCtrl-T = new tmux window (tmux only)\nCtrl-V = tmux split (tmux only)\nAlt-J/K = preview line scroll\nCtrl-F/B = preview page scroll\nCtrl-C/Esc = cancel'}"
+  export PROJECT_BUILD_RUNNER_PROMPT="${PROJECT_BUILD_RUNNER_PROMPT:-build runner > }"
+  export PROJECT_BUILD_RUNNER_HEADER="${PROJECT_BUILD_RUNNER_HEADER:-$'Choose a flash runner\nEnter = select runner\nAlt-J/K = preview line scroll\nCtrl-F/B = preview page scroll\nCtrl-C/Esc = cancel'}"
+  export PROJECT_BUILD_PROBE_PROMPT="${PROJECT_BUILD_PROBE_PROMPT:-build probe > }"
+  export PROJECT_BUILD_PROBE_HEADER="${PROJECT_BUILD_PROBE_HEADER:-$'Choose a detected probe / device id\nEnter = select probe\nAlt-J/K = preview line scroll\nCtrl-F/B = preview page scroll\nCtrl-C/Esc = cancel'}"
+
+  picker_seed_variant_state
+
+  require_project_function project_build_list
+  require_project_function project_build_preview
+  require_project_function project_build_command
+}
+
+require_tmux() {
+  local action_label="${1:-this action}"
+
+  if [[ -z "${TMUX:-}" ]]; then
+    printf '%s requires an active tmux client. Use Enter to run in the current terminal.\n' "$action_label" >&2
+    return 1
+  fi
+}
+
+compose_shell_command() {
+  local root="${1:-}"
+  local cmd="${2:-}"
+  local full
+
+  printf -v full 'cd %q && %s' "$root" "$cmd"
+  printf '%s\n' "$full"
+}
+
+picker_clear_probe_selection() {
+  unset picker_state_probe_id picker_state_probe_kind
+}
+
+# Earlier workflow choices own later ones. Clear dependent state whenever a
+# higher-level selection changes so runner/probe context never survives past the
+# target or action that made it valid.
+picker_clear_runner_selection() {
+  unset picker_state_runner_id picker_state_runner_kind
+  picker_clear_probe_selection
+}
+
+picker_clear_action_selection() {
+  unset picker_state_action_id picker_state_action_kind
+  unset picker_state_launch_mode
+  picker_clear_runner_selection
+}
+
+# Seed explicit variant state from any already-exported environment the first
+# time the project is loaded so controller state and preview subprocess state do
+# not diverge when the picker is entered with a preselected variant.
+picker_seed_variant_state() {
+  if [[ -z "${picker_state_variant_name+x}" && -n "${PROJECT_BUILD_VARIANT_NAME:-}" ]]; then
+    picker_state_variant_name="$PROJECT_BUILD_VARIANT_NAME"
+  fi
+
+  picker_sync_variant_environment
+}
+
+# Keep the exported PROJECT_BUILD_VARIANT_* environment derived from one
+# explicit picker state value so preview subprocesses and project hooks see the
+# same active variant as the current controller state.
+picker_sync_variant_environment() {
+  local value="${picker_state_variant_name:-}"
+
+  if [[ -n "$value" ]]; then
+    export PROJECT_BUILD_VARIANT_NAME="$value"
+    export PROJECT_BUILD_BUILD_DIR_SUFFIX="$value"
+    export PROJECT_BUILD_OUTPUT_DIR_SUFFIX="$value"
+    unset PROJECT_BUILD_BUILD_DIR_OVERRIDE PROJECT_BUILD_OUTPUT_DIR_OVERRIDE
+  else
+    unset PROJECT_BUILD_VARIANT_NAME PROJECT_BUILD_BUILD_DIR_SUFFIX PROJECT_BUILD_OUTPUT_DIR_SUFFIX
+    unset PROJECT_BUILD_BUILD_DIR_OVERRIDE PROJECT_BUILD_OUTPUT_DIR_OVERRIDE
+  fi
+}
+
+picker_set_target_selection() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+
+  [[ -n "$item_id" && -n "$item_kind" ]] || return 1
+
+  picker_state_target_id="$item_id"
+  picker_state_target_kind="$item_kind"
+  picker_clear_action_selection
+}
+
+picker_set_action_selection() {
+  local action_id="${1:-}"
+  local action_kind="${2:-}"
+
+  [[ -n "$action_id" && -n "$action_kind" ]] || return 1
+
+  picker_state_action_id="$action_id"
+  picker_state_action_kind="$action_kind"
+  unset picker_state_launch_mode
+  picker_clear_runner_selection
+}
+
+picker_set_runner_selection() {
+  local runner_id="${1:-}"
+  local runner_kind="${2:-}"
+
+  [[ -n "$runner_id" && -n "$runner_kind" ]] || return 1
+
+  picker_state_runner_id="$runner_id"
+  picker_state_runner_kind="$runner_kind"
+  picker_clear_probe_selection
+}
+
+picker_set_probe_selection() {
+  local probe_id="${1:-}"
+  local probe_kind="${2:-}"
+
+  [[ -n "$probe_id" && -n "$probe_kind" ]] || return 1
+
+  picker_state_probe_id="$probe_id"
+  picker_state_probe_kind="$probe_kind"
+}
+
+picker_set_launch_mode() {
+  local launch_mode="${1:-current}"
+
+  picker_state_launch_mode="$launch_mode"
+}
+
+picker_resolve_selected_command() {
+  local item_id="${picker_state_target_id:-}"
+  local item_kind="${picker_state_target_kind:-}"
+  local action_id="${picker_state_action_id:-}"
+  local action_kind="${picker_state_action_kind:-}"
+  local runner_id="${picker_state_runner_id:-}"
+  local runner_kind="${picker_state_runner_kind:-}"
+  local probe_id="${picker_state_probe_id:-}"
+  local probe_kind="${picker_state_probe_kind:-}"
+
+  [[ -n "$item_id" && -n "$item_kind" ]] || {
+    printf 'No build target is currently selected.\n' >&2
+    return 1
+  }
+  [[ -n "$action_id" && -n "$action_kind" ]] || {
+    printf 'No build action is currently selected.\n' >&2
+    return 1
+  }
+
+  resolve_command "$item_id" "$item_kind" "$action_id" "$action_kind" \
+    "$runner_id" "$runner_kind" "$probe_id" "$probe_kind"
+}
+
+picker_launch_selected_command() {
+  local launch_mode="${picker_state_launch_mode:-current}"
+  local cmd
+
+  cmd="$(picker_resolve_selected_command)" || return
+  launch_shell_command "$launch_mode" "$cmd"
+}
+
+picker_next_stage() {
+  case "${picker_state_action_kind:-}" in
+    build)
+      printf '%s\n' 'launch'
+      ;;
+    flash|build-flash)
+      printf '%s\n' 'runner'
+      ;;
+    *)
+      printf 'Unknown or unset action kind for next-stage resolution: %s\n' "${picker_state_action_kind:-<unset>}" >&2
+      return 1
+      ;;
+  esac
+}
+
+picker_current_variant_name() {
+  if [[ -n "${picker_state_variant_name:-}" ]]; then
+    printf '%s\n' "$picker_state_variant_name"
+  elif [[ -n "${PROJECT_BUILD_VARIANT_NAME:-}" ]]; then
+    printf '%s\n' "$PROJECT_BUILD_VARIANT_NAME"
+  else
+    printf '%s\n' 'default'
+  fi
+}
+
+picker_variant_token_is_valid() {
+  local value="${1:-}"
+
+  [[ -n "$value" ]] || return 1
+  [[ "$value" =~ ^[A-Za-z0-9._-]+$ ]]
+}
+
+picker_apply_variant() {
+  local value="${1:-}"
+
+  if [[ -n "$value" ]]; then
+    picker_state_variant_name="$value"
+  else
+    unset picker_state_variant_name
+  fi
+
+  picker_sync_variant_environment
+}
+
+picker_target_header_with_variant() {
+  local current
+
+  current=$(picker_current_variant_name)
+  printf '%s\n\nVariant\n  current=%s\n  Alt-V = choose variant (default / baseline / candidate / custom)\n' \
+    "$PROJECT_BUILD_TARGET_HEADER" "$current"
+}
+
+list_variants() {
+  local current
+
+  current=$(picker_current_variant_name)
+
+  if [[ "$current" == 'default' ]]; then
+    printf 'default\tvariant\t✅  default  │  no suffix\tdefault none clear\n'
+  else
+    printf 'default\tvariant\t⬜  default  │  no suffix\tdefault none clear\n'
+  fi
+
+  if [[ "$current" == 'baseline' ]]; then
+    printf 'baseline\tvariant\t✅  baseline  │  suffix --baseline\tbaseline compare\n'
+  else
+    printf 'baseline\tvariant\t🧪  baseline  │  suffix --baseline\tbaseline compare\n'
+  fi
+
+  if [[ "$current" == 'candidate' ]]; then
+    printf 'candidate\tvariant\t✅  candidate  │  suffix --candidate\tcandidate compare\n'
+  else
+    printf 'candidate\tvariant\t🧪  candidate  │  suffix --candidate\tcandidate compare\n'
+  fi
+
+  if [[ "$current" != 'default' && "$current" != 'baseline' && "$current" != 'candidate' ]]; then
+    printf 'custom\tvariant\t✅  custom...  │  current=%s\tcustom current %s\n' "$current" "$current"
+  else
+    printf 'custom\tvariant\t✏️  custom...\tcustom typed manual\n'
+  fi
+}
+
+prompt_custom_variant() {
+  local output query
+  local -a lines=()
+
+  output=$(printf '\n' | fzf \
+    --ansi \
+    --phony \
+    --print-query \
+    --height=35% \
+    --layout=reverse \
+    --border \
+    --prompt='variant custom > ' \
+    --header=$'Type a custom variant suffix and press Enter\nAllowed: letters, digits, dot, underscore, dash\nCtrl-C/Esc = cancel' \
+    --query="$(picker_current_variant_name)") || return 1
+
+  mapfile -t lines <<< "$output"
+  query="${lines[0]:-}"
+
+  [[ -n "$query" ]] || return 1
+
+  if ! picker_variant_token_is_valid "$query"; then
+    printf 'Invalid variant suffix: %s\n' "$query" >&2
+    printf 'Allowed characters: letters, digits, dot, underscore, dash.\n' >&2
+    return 1
+  fi
+
+  printf '%s\n' "$query"
+}
+
+choose_variant() {
+  local selected variant_id variant_kind variant_display variant_search custom_value
+
+  selected=$(list_variants | fzf \
+    --ansi \
+    --delimiter=$'\t' \
+    --with-nth=3 \
+    --nth=3,4 \
+    --height=40% \
+    --layout=reverse \
+    --border \
+    --prompt='build variant > ' \
+    --header=$'Choose active build variant\nEnter = set variant\nCtrl-C/Esc = return to target picker') || return 1
+
+  [[ -n "$selected" ]] || return 1
+  IFS=$'\t' read -r variant_id variant_kind variant_display variant_search <<< "$selected"
+
+  case "$variant_id" in
+    default)
+      picker_apply_variant ''
+      ;;
+    baseline|candidate)
+      picker_apply_variant "$variant_id"
+      ;;
+    custom)
+      custom_value=$(prompt_custom_variant) || return 1
+      picker_apply_variant "$custom_value"
+      ;;
+    *)
+      printf 'Unknown variant selection: %s\n' "$variant_id" >&2
+      return 1
+      ;;
+  esac
+}
+
+# Convert the resolved project command into the final launch form.
+# We centralize the current-shell vs tmux-window vs tmux-split branching here so
+# the higher-level picker stages only need to resolve *what* should run.
+launch_shell_command() {
+  local launch_action="${1:-current}"
+  local cmd="${2:-}"
+  local full_cmd launch_cmd
+
+  load_project "$PWD"
+
+  if [[ -z "$cmd" ]]; then
+    printf 'Missing shell command to launch.\n' >&2
+    return 1
+  fi
+
+  full_cmd=$(compose_shell_command "$PROJECT_BUILD_ROOT" "$cmd")
+
+  case "$launch_action" in
+    current)
+      if [[ "$DRY_RUN" == "1" ]]; then
+        printf 'DRY-RUN: bash -lc %q\n' "$full_cmd"
+        return 0
+      fi
+      bash -lc "$full_cmd"
+      ;;
+    window)
+      require_tmux 'Opening in a new tmux window' || return 1
+      printf -v launch_cmd 'bash -lc %q' "$full_cmd"
+      if [[ "$DRY_RUN" == "1" ]]; then
+        printf 'DRY-RUN: tmux new-window -c %q %q\n' "$PROJECT_BUILD_ROOT" "$launch_cmd"
+        return 0
+      fi
+      tmux new-window -c "$PROJECT_BUILD_ROOT" "$launch_cmd"
+      ;;
+    split)
+      require_tmux 'Opening in a tmux split' || return 1
+      printf -v launch_cmd 'bash -lc %q' "$full_cmd"
+      if [[ "$DRY_RUN" == "1" ]]; then
+        printf 'DRY-RUN: tmux split-window -v -c %q %q\n' "$PROJECT_BUILD_ROOT" "$launch_cmd"
+        return 0
+      fi
+      tmux split-window -v -c "$PROJECT_BUILD_ROOT" "$launch_cmd"
+      ;;
+    *)
+      printf 'Unknown launch action: %s\n' "$launch_action" >&2
+      return 2
+      ;;
+  esac
+}
+
+list_targets() {
+  load_project "$PWD"
+  project_build_list
+}
+
+preview_target() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+
+  load_project "$PWD"
+
+  printf 'Project: %s\n' "$PROJECT_BUILD_NAME"
+  printf 'Root: %s\n' "$PROJECT_BUILD_ROOT"
+  printf 'Config: %s\n' "$PROJECT_BUILD_CONFIG_PATH"
+  printf '\nTarget\n'
+  project_build_preview "$item_id" "$item_kind"
+}
+
+command_for_target() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+
+  load_project "$PWD"
+  project_build_command "$item_id" "$item_kind"
+}
+
+list_actions() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+
+  load_project "$PWD"
+
+  if project_has_function project_build_actions; then
+    project_build_actions "$item_id" "$item_kind"
+    return
+  fi
+
+  printf 'build\tbuild\t🧱  Build  │  aliases: build b\n'
+}
+
+preview_action() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+  local action_id="${3:-}"
+  local action_kind="${4:-}"
+  local cmd
+
+  load_project "$PWD"
+
+  printf 'Project: %s\n' "$PROJECT_BUILD_NAME"
+  printf 'Root: %s\n' "$PROJECT_BUILD_ROOT"
+  printf '\nTarget\n'
+  project_build_preview "$item_id" "$item_kind"
+  printf '\nAction\n'
+
+  case "$action_kind" in
+    build)
+      cmd=$(project_build_command "$item_id" "$item_kind")
+      cat <<EOF
+Build the selected target.
+
+Launch controls
+  Enter  -> run in current shell
+  Ctrl-T -> new tmux window (tmux only)
+  Ctrl-V -> tmux split (tmux only)
+
+Command
+  ${cmd}
+EOF
+      ;;
+    flash)
+      cat <<EOF
+Flash the selected build.
+
+Next steps
+  1. Choose runner (for example jlink or linkserver)
+  2. Choose a detected probe / device id from a new menu
+  3. Launch flash in the selected shell location
+EOF
+      ;;
+    build-flash)
+      cat <<EOF
+Build first, then flash the selected target.
+
+Next steps
+  1. Choose runner (for example jlink or linkserver)
+  2. Choose a detected probe / device id from a new menu
+  3. Launch build + flash in the selected shell location
+EOF
+      ;;
+    *)
+      printf 'Unknown build action kind: %s\n' "$action_kind" >&2
+      return 1
+      ;;
+  esac
+}
+
+list_runners() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+  local action_id="${3:-}"
+  local action_kind="${4:-}"
+
+  load_project "$PWD"
+  require_project_function project_build_runners
+  project_build_runners "$item_id" "$item_kind" "$action_id" "$action_kind"
+}
+
+preview_runner() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+  local action_id="${3:-}"
+  local action_kind="${4:-}"
+  local runner_id="${5:-}"
+  local runner_kind="${6:-}"
+
+  load_project "$PWD"
+
+  printf 'Project: %s\n' "$PROJECT_BUILD_NAME"
+  printf 'Root: %s\n' "$PROJECT_BUILD_ROOT"
+  printf '\nTarget\n'
+  project_build_preview "$item_id" "$item_kind"
+  printf '\nAction\n  %s\n' "$action_kind"
+  printf '\nRunner\n'
+
+  if project_has_function project_build_runner_preview; then
+    project_build_runner_preview "$item_id" "$item_kind" "$action_id" "$action_kind" "$runner_id" "$runner_kind"
+  else
+    printf 'Runner: %s\n' "$runner_id"
+  fi
+}
+
+list_probes() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+  local action_id="${3:-}"
+  local action_kind="${4:-}"
+  local runner_id="${5:-}"
+  local runner_kind="${6:-}"
+
+  load_project "$PWD"
+  require_project_function project_build_probes
+  project_build_probes "$item_id" "$item_kind" "$action_id" "$action_kind" "$runner_id" "$runner_kind"
+}
+
+preview_probe() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+  local action_id="${3:-}"
+  local action_kind="${4:-}"
+  local runner_id="${5:-}"
+  local runner_kind="${6:-}"
+  local probe_id="${7:-}"
+  local probe_kind="${8:-}"
+
+  load_project "$PWD"
+
+  printf 'Project: %s\n' "$PROJECT_BUILD_NAME"
+  printf 'Root: %s\n' "$PROJECT_BUILD_ROOT"
+  printf '\nTarget\n'
+  project_build_preview "$item_id" "$item_kind"
+  printf '\nAction\n  %s\n' "$action_kind"
+  printf '\nRunner\n  %s\n' "$runner_id"
+  printf '\nProbe\n'
+
+  if project_has_function project_build_probe_preview; then
+    project_build_probe_preview "$item_id" "$item_kind" "$action_id" "$action_kind" "$runner_id" "$runner_kind" "$probe_id" "$probe_kind"
+  else
+    printf 'Probe: %s\n' "$probe_id"
+  fi
+}
+
+# Resolve the final shell command for the selected target/action path.
+# Build-only actions can be resolved immediately, while flash-oriented actions
+# need the extra runner/probe context gathered in later menus.
+resolve_command() {
+  local item_id="${1:-}"
+  local item_kind="${2:-}"
+  local action_id="${3:-}"
+  local action_kind="${4:-}"
+  local runner_id="${5:-}"
+  local runner_kind="${6:-}"
+  local probe_id="${7:-}"
+  local probe_kind="${8:-}"
+
+  load_project "$PWD"
+
+  case "$action_kind" in
+    build)
+      project_build_command "$item_id" "$item_kind"
+      ;;
+    flash)
+      if project_has_function project_build_flash_command; then
+        project_build_flash_command "$item_id" "$item_kind" "$runner_id" "$runner_kind" "$probe_id" "$probe_kind"
+      elif project_has_function project_build_action_command; then
+        project_build_action_command "$item_id" "$item_kind" "$action_id" "$action_kind" "$runner_id" "$runner_kind" "$probe_id" "$probe_kind"
+      else
+        printf 'Project does not define flash command hooks in %s\n' "$PROJECT_BUILD_CONFIG_PATH" >&2
+        return 1
+      fi
+      ;;
+    build-flash)
+      if project_has_function project_build_build_flash_command; then
+        project_build_build_flash_command "$item_id" "$item_kind" "$runner_id" "$runner_kind" "$probe_id" "$probe_kind"
+      elif project_has_function project_build_action_command; then
+        project_build_action_command "$item_id" "$item_kind" "$action_id" "$action_kind" "$runner_id" "$runner_kind" "$probe_id" "$probe_kind"
+      else
+        printf 'Project does not define build-flash command hooks in %s\n' "$PROJECT_BUILD_CONFIG_PATH" >&2
+        return 1
+      fi
+      ;;
+    *)
+      printf 'Unknown build action kind: %s\n' "$action_kind" >&2
+      return 1
+      ;;
+  esac
+}
+
+# Choose the target entry. Search covers both the visible label and the hidden
+# keyword column so short aliases still match reliably.
+pick_target() {
+  load_project "$PWD"
+
+  local output selected item_id item_kind display
+  local -a lines=()
+
+  while true; do
+    output=$(project_build_list | fzf \
+      --ansi \
+      --delimiter=$'\t' \
+      --with-nth=3 \
+      --nth=3,4 \
+      --expect=alt-v \
+      --bind='alt-j:preview-down,alt-k:preview-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up' \
+      --height=85% \
+      --layout=reverse \
+      --border \
+      --prompt="$PROJECT_BUILD_TARGET_PROMPT" \
+      --header="$(picker_target_header_with_variant)" \
+      --preview-window='right,65%,border-left,wrap' \
+      --preview="$HOME/.config/zsh/bin/project-build-picker --preview {1} {2}") || return $?
+
+    mapfile -t lines <<< "$output"
+
+    case "${lines[0]:-}" in
+      alt-v)
+        choose_variant || true
+        continue
+        ;;
+      '')
+        selected=${lines[1]:-${lines[0]:-}}
+        ;;
+      *)
+        selected=${lines[0]:-}
+        ;;
+    esac
+
+    [[ -n "$selected" ]] || return 1
+
+    IFS=$'\t' read -r item_id item_kind display <<< "$selected"
+    picker_set_target_selection "$item_id" "$item_kind" || return 1
+    pick_action_and_run
+    return 0
+  done
+}
+
+# Choose the action for the selected target. When --expect is used, the first
+# line returned by fzf is the pressed key, not the selected record.
+pick_action_and_run() {
+  local item_id="${picker_state_target_id:-}"
+  local item_kind="${picker_state_target_kind:-}"
+  local output launch_action selected action_id action_kind action_display
+  local -a lines=()
+
+  [[ -n "$item_id" && -n "$item_kind" ]] || {
+    printf 'No build target is currently selected.\n' >&2
+    return 1
+  }
+
+  load_project "$PWD"
+
+  output=$(list_actions "$item_id" "$item_kind" | fzf \
+    --ansi \
+    --delimiter=$'\t' \
+    --with-nth=3 \
+    --nth=3,4 \
+    --expect=ctrl-t,ctrl-v \
+    --bind='alt-j:preview-down,alt-k:preview-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up' \
+    --height=65% \
+    --layout=reverse \
+    --border \
+    --prompt="$PROJECT_BUILD_ACTION_PROMPT" \
+    --header="$PROJECT_BUILD_ACTION_HEADER" \
+    --preview-window='right,60%,border-left,wrap' \
+    --preview="$HOME/.config/zsh/bin/project-build-picker --preview-action $(printf '%q' "$item_id") $(printf '%q' "$item_kind") {1} {2}") || return $?
+
+  mapfile -t lines <<< "$output"
+
+  case "${lines[0]:-}" in
+    ctrl-t)
+      launch_action=window
+      selected=${lines[1]:-}
+      ;;
+    ctrl-v)
+      launch_action=split
+      selected=${lines[1]:-}
+      ;;
+    '')
+      launch_action=current
+      selected=${lines[1]:-${lines[0]:-}}
+      ;;
+    *)
+      launch_action=current
+      selected=${lines[0]:-}
+      ;;
+  esac
+
+  [[ -n "$selected" ]] || return 1
+
+  IFS=$'\t' read -r action_id action_kind action_display <<< "$selected"
+  picker_set_action_selection "$action_id" "$action_kind" || return 1
+  picker_set_launch_mode "$launch_action"
+
+  case "$(picker_next_stage)" in
+    launch)
+      picker_launch_selected_command
+      ;;
+    runner)
+      pick_runner_and_probe_and_run
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+# Choose the flash runner before probe selection. Runner-specific details stay
+# out of the target menu so build-only entries remain simple.
+pick_runner_and_probe_and_run() {
+  local item_id="${picker_state_target_id:-}"
+  local item_kind="${picker_state_target_kind:-}"
+  local action_id="${picker_state_action_id:-}"
+  local action_kind="${picker_state_action_kind:-}"
+  local selected runner_id runner_kind runner_display
+
+  [[ -n "$item_id" && -n "$item_kind" && -n "$action_id" && -n "$action_kind" ]] || {
+    printf 'Missing target/action state for runner selection.\n' >&2
+    return 1
+  }
+
+  load_project "$PWD"
+
+  selected=$(list_runners "$item_id" "$item_kind" "$action_id" "$action_kind" | fzf \
+    --ansi \
+    --delimiter=$'\t' \
+    --with-nth=3 \
+    --nth=3,4 \
+    --bind='alt-j:preview-down,alt-k:preview-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up' \
+    --height=50% \
+    --layout=reverse \
+    --border \
+    --prompt="$PROJECT_BUILD_RUNNER_PROMPT" \
+    --header="$PROJECT_BUILD_RUNNER_HEADER" \
+    --preview-window='right,60%,border-left,wrap' \
+    --preview="$HOME/.config/zsh/bin/project-build-picker --preview-runner $(printf '%q' "$item_id") $(printf '%q' "$item_kind") $(printf '%q' "$action_id") $(printf '%q' "$action_kind") {1} {2}") || return $?
+
+  [[ -n "$selected" ]] || return 1
+
+  IFS=$'\t' read -r runner_id runner_kind runner_display <<< "$selected"
+  picker_set_runner_selection "$runner_id" "$runner_kind" || return 1
+  pick_probe_and_run
+}
+
+# Choose the concrete device identifier produced by the selected probe
+# discovery tool.
+pick_probe_and_run() {
+  local item_id="${picker_state_target_id:-}"
+  local item_kind="${picker_state_target_kind:-}"
+  local action_id="${picker_state_action_id:-}"
+  local action_kind="${picker_state_action_kind:-}"
+  local runner_id="${picker_state_runner_id:-}"
+  local runner_kind="${picker_state_runner_kind:-}"
+  local selected probe_id probe_kind probe_display
+
+  [[ -n "$item_id" && -n "$item_kind" && -n "$action_id" && -n "$action_kind" ]] || {
+    printf 'Missing target/action state for probe selection.\n' >&2
+    return 1
+  }
+  [[ -n "$runner_id" && -n "$runner_kind" ]] || {
+    printf 'No flash runner is currently selected.\n' >&2
+    return 1
+  }
+
+  load_project "$PWD"
+
+  selected=$(list_probes "$item_id" "$item_kind" "$action_id" "$action_kind" "$runner_id" "$runner_kind" | fzf \
+    --ansi \
+    --delimiter=$'\t' \
+    --with-nth=3 \
+    --nth=3,4 \
+    --bind='alt-j:preview-down,alt-k:preview-up,ctrl-f:preview-page-down,ctrl-b:preview-page-up' \
+    --height=60% \
+    --layout=reverse \
+    --border \
+    --prompt="$PROJECT_BUILD_PROBE_PROMPT" \
+    --header="$PROJECT_BUILD_PROBE_HEADER" \
+    --preview-window='right,60%,border-left,wrap' \
+    --preview="$HOME/.config/zsh/bin/project-build-picker --preview-probe $(printf '%q' "$item_id") $(printf '%q' "$item_kind") $(printf '%q' "$action_id") $(printf '%q' "$action_kind") $(printf '%q' "$runner_id") $(printf '%q' "$runner_kind") {1} {2}") || return $?
+
+  [[ -n "$selected" ]] || return 1
+
+  IFS=$'\t' read -r probe_id probe_kind probe_display <<< "$selected"
+  picker_set_probe_selection "$probe_id" "$probe_kind" || return 1
+  picker_launch_selected_command
+}
+
+main() {
+  case "${1:-}" in
+    --find-config)
+      find_config "${2:-$PWD}"
+      ;;
+    --list)
+      list_targets
+      ;;
+    --list-variants)
+      list_variants
+      ;;
+    --preview)
+      preview_target "${2:-}" "${3:-}"
+      ;;
+    --command)
+      command_for_target "${2:-}" "${3:-}"
+      ;;
+    --list-actions)
+      list_actions "${2:-}" "${3:-}"
+      ;;
+    --preview-action)
+      preview_action "${2:-}" "${3:-}" "${4:-}" "${5:-}"
+      ;;
+    --list-runners)
+      list_runners "${2:-}" "${3:-}" "${4:-}" "${5:-}"
+      ;;
+    --preview-runner)
+      preview_runner "${2:-}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" "${7:-}"
+      ;;
+    --list-probes)
+      list_probes "${2:-}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" "${7:-}"
+      ;;
+    --preview-probe)
+      preview_probe "${2:-}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" "${7:-}" "${8:-}" "${9:-}"
+      ;;
+    --resolve-command)
+      resolve_command "${2:-}" "${3:-}" "${4:-}" "${5:-}" "${6:-}" "${7:-}" "${8:-}" "${9:-}"
+      ;;
+    --run-resolved)
+      local cmd
+
+      shift
+      cmd="$(resolve_command "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9")" || return
+      launch_shell_command "$1" "$cmd"
+      ;;
+    '')
+      pick_target
+      ;;
+    *)
+      printf 'Usage: %s [--find-config [path] | --list | --list-variants | --preview <id> <kind> | --command <id> <kind> | --list-actions <id> <kind> | --preview-action <item_id> <item_kind> <action_id> <action_kind> | --list-runners <item_id> <item_kind> <action_id> <action_kind> | --preview-runner <item_id> <item_kind> <action_id> <action_kind> <runner_id> <runner_kind> | --list-probes <item_id> <item_kind> <action_id> <action_kind> <runner_id> <runner_kind> | --preview-probe <item_id> <item_kind> <action_id> <action_kind> <runner_id> <runner_kind> <probe_id> <probe_kind> | --resolve-command ...]\n' "$0" >&2
+      return 2
+      ;;
+  esac
+}
+
+main "$@"
