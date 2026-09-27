@@ -32,10 +32,6 @@ return {
   "mfussenegger/nvim-dap",
   },
   {
-    "rcarriga/nvim-dap-ui",
-    requires = {"mfussenegger/nvim-dap"},
-  },
-  {
     "jay-babu/mason-nvim-dap.nvim",
   },
 
