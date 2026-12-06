@@ -1,0 +1,4 @@
+# Base markdownlint config used by Neovim (nvim-lint + conform) for every
+# markdown file. A project's own .markdownlint* file still overrides this.
+config:
+  MD013: false # line length: prose and notes are rarely hard-wrapped
