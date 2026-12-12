@@ -10,7 +10,7 @@ choice=$(printf '%s\n' \
 
 [ -n "$choice" ] || exit 0
 
-if [ "$choice" != "new session" ] && ! tmux list-sessions >/dev/null 2>&1; then
+if [ "$choice" != "new session" ] && [ -z "$(tmux list-sessions 2>/dev/null)" ]; then
   notify-send "tmux" "No sessions running"
   exit 0
 fi
