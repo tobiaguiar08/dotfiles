@@ -15,9 +15,18 @@ if [ "$choice" != "new session" ] && [ -z "$(tmux list-sessions 2>/dev/null)" ];
   exit 0
 fi
 
+# Pick a session; entries show window count and attached state.
 pick_session() {
-  tmux list-sessions -F '#S' 2>/dev/null \
-    | fuzzel --dmenu --prompt "$1> " --width 30 --lines 8
+  tmux list-sessions -F '#S  [#{session_windows}w#{?session_attached, attached,}]' 2>/dev/null \
+    | fuzzel --dmenu --prompt "$1> " --width 40 --lines 8 \
+    | sed 's/  \[[^]]*\]$//'
+}
+
+attach_session() { exec ghostty -e tmux attach -t "$1"; }
+kill_session() { tmux kill-session -t "$1"; }
+rename_session() {
+  n=$(printf '' | fuzzel --dmenu --prompt "new name> " --lines 0 --width 30)
+  [ -n "$n" ] && tmux rename-session -t "$1" "$n"
 }
 
 # Directory of the focused terminal: cwd of the deepest process under it.
@@ -51,19 +60,25 @@ case "$choice" in
     ;;
   "attach session")
     s=$(pick_session attach)
-    [ -n "$s" ] && exec ghostty -e tmux attach -t "$s"
+    [ -n "$s" ] && attach_session "$s"
     ;;
   "kill session")
     s=$(pick_session kill)
-    [ -n "$s" ] && tmux kill-session -t "$s"
+    [ -n "$s" ] && kill_session "$s"
     ;;
   "rename session")
     s=$(pick_session rename)
-    [ -n "$s" ] || exit 0
-    n=$(printf '' | fuzzel --dmenu --prompt "new name> " --lines 0 --width 30)
-    [ -n "$n" ] && tmux rename-session -t "$s" "$n"
+    [ -n "$s" ] && rename_session "$s"
     ;;
   "list sessions")
-    exec ghostty -e sh -c 'tmux list-sessions; read -r _'
+    s=$(pick_session sessions)
+    [ -n "$s" ] || exit 0
+    action=$(printf '%s\n' attach rename kill \
+      | fuzzel --dmenu --prompt "$s> " --width 30 --lines 3)
+    case "$action" in
+      attach) attach_session "$s" ;;
+      rename) rename_session "$s" ;;
+      kill) kill_session "$s" ;;
+    esac
     ;;
 esac
