@@ -17,7 +17,7 @@ In Hyprland, ALT+/ shows a live, searchable list of every binding.
 
 | Keys | Action |
 | --- | --- |
-| ALT+Enter | Terminal (Ghostty) |
+| ALT+Enter | Terminal (Ghostty) in the focused directory, own tmux session named after it, ends with the window |
 | ALT+Space | Launcher (fuzzel) |
 | ALT+E | File manager, terminal (yazi) |
 | ALT+SHIFT+E | File manager, GUI (Nautilus) |

@@ -1,19 +1,6 @@
 #!/usr/bin/env bash
 # Small fuzzel menu for tmux session management.
-choice=$(printf '%s\n' \
-  "new session" \
-  "attach session" \
-  "kill session" \
-  "rename session" \
-  "list sessions" \
-  | fuzzel --dmenu --prompt "tmux> " --width 30 --lines 5)
-
-[ -n "$choice" ] || exit 0
-
-if [ "$choice" != "new session" ] && [ -z "$(tmux list-sessions 2>/dev/null)" ]; then
-  notify-send "tmux" "No sessions running"
-  exit 0
-fi
+# "tmux-menu.sh terminal" opens a terminal in a session that ends with it.
 
 # Pick a session; entries show window count and attached state.
 pick_session() {
@@ -38,24 +25,53 @@ focused_dir() {
     *ghostty*) ;;
     *) printf '%s\n' "$HOME"; return ;;
   esac
+  # A tmux client's own cwd is stale: ask tmux for the pane it shows.
+  path=$(tmux list-clients -F '#{client_pid} #{pane_current_path}' 2>/dev/null \
+    | sed -n "s/^$(pgrep -P "$pid" -x 'tmux: client' | head -1) //p")
+  [ -z "$path" ] || { printf '%s\n' "$path"; return; }
   while child=$(pgrep -P "$pid" | tail -1); [ -n "$child" ]; do pid=$child; done
   readlink "/proc/$pid/cwd" || printf '%s\n' "$HOME"
 }
+
+# Session name from a directory, suffixed until unused.
+free_name() {
+  base=$(basename "$1" | sed 's/^\.//' | tr '.:' '__')
+  [ "$base" != "/" ] || base=root
+  name=$base
+  n=2
+  while tmux has-session -t "=$name" 2>/dev/null; do
+    name="$base-$n"
+    n=$((n + 1))
+  done
+  printf '%s\n' "$name"
+}
+
+if [ "${1:-}" = "terminal" ]; then
+  dir=$(focused_dir)
+  exec ghostty -e tmux new-session -s "$(free_name "$dir")" -c "$dir" \
+    ';' set-option destroy-unattached on
+fi
+
+choice=$(printf '%s\n' \
+  "new session" \
+  "attach session" \
+  "kill session" \
+  "rename session" \
+  "list sessions" \
+  | fuzzel --dmenu --prompt "tmux> " --width 30 --lines 5)
+
+[ -n "$choice" ] || exit 0
+
+if [ "$choice" != "new session" ] && [ -z "$(tmux list-sessions 2>/dev/null)" ]; then
+  notify-send "tmux" "No sessions running"
+  exit 0
+fi
 
 case "$choice" in
   "new session")
     name=$(printf '' | fuzzel --dmenu --prompt "name (empty = dir)> " --lines 0 --width 30)
     dir=$(focused_dir)
-    if [ -z "$name" ]; then
-      base=$(basename "$dir")
-      [ "$base" != "/" ] || base=root
-      name=$base
-      n=2
-      while tmux has-session -t "=$name" 2>/dev/null; do
-        name="$base-$n"
-        n=$((n + 1))
-      done
-    fi
+    [ -n "$name" ] || name=$(free_name "$dir")
     exec ghostty -e tmux new-session -s "$name" -c "$dir"
     ;;
   "attach session")
