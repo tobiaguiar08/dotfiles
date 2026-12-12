@@ -25,6 +25,11 @@ In Hyprland, ALT+/ shows a live, searchable list of every binding.
 | ALT+V | Clipboard history |
 | ALT+/ | Keybinding list (pick one to run it) |
 | ALT+SHIFT+/ | This cheat sheet in nvim (:q to close) |
+| ALT+SHIFT+A | Audio mixer (pavucontrol) |
+| ALT+SHIFT+M | CPU and memory monitor (htop) |
+| ALT+SHIFT+N | Network connections |
+| ALT+SHIFT+B | Bluetooth manager |
+| ALT+SHIFT+C | This month's calendar, as a notification |
 | Print | Flameshot screenshot |
 | SHIFT+Print | Region screenshot to clipboard |
 
