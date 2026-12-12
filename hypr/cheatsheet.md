@@ -64,6 +64,15 @@ In Hyprland, ALT+/ shows a live, searchable list of every binding.
 | ALT+SHIFT+Esc | Logout / power menu |
 | ALT+SHIFT+R | Reload Hyprland config |
 
+## Directory picker (ALT+W, "browse directory")
+
+| Keys | Action |
+| --- | --- |
+| h / j / k / l | Move around, as in yazi |
+| Enter | New tmux session in the hovered folder (current folder if on a file) |
+| . | New tmux session in the current folder |
+| q | Cancel |
+
 ## yazi (ALT+E)
 
 | Keys | Action |

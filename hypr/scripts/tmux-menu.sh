@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Small fuzzel menu for tmux session management.
 # "tmux-menu.sh terminal" opens a terminal in a session that ends with it.
+# "tmux-menu.sh browse DIR" picks a folder in yazi, then starts a session there.
 
 # Pick a session; entries show window count and attached state.
 pick_session() {
@@ -52,17 +53,31 @@ if [ "${1:-}" = "terminal" ]; then
     ';' set-option destroy-unattached on
 fi
 
+# Runs inside the terminal: the same window becomes the tmux client.
+if [ "${1:-}" = "browse" ]; then
+  PATH="$HOME/.local/bin:$PATH" # yazi and ya; Hyprland's PATH lacks it
+  PICK_FILE=$(mktemp) || exit 1
+  export PICK_FILE
+  YAZI_CONFIG_HOME="$HOME/.config/hypr/yazi-picker" yazi "$2"
+  dir=$(cat "$PICK_FILE")
+  rm -f "$PICK_FILE"
+  [ -n "$dir" ] || exit 0
+  unset PICK_FILE
+  exec tmux new-session -s "$(free_name "$dir")" -c "$dir"
+fi
+
 choice=$(printf '%s\n' \
   "new session" \
+  "browse directory" \
   "attach session" \
   "kill session" \
   "rename session" \
   "list sessions" \
-  | fuzzel --dmenu --prompt "tmux> " --width 30 --lines 5)
+  | fuzzel --dmenu --prompt "tmux> " --width 30 --lines 6)
 
 [ -n "$choice" ] || exit 0
 
-if [ "$choice" != "new session" ] && [ -z "$(tmux list-sessions 2>/dev/null)" ]; then
+if [ "$choice" != "new session" ] && [ "$choice" != "browse directory" ] && [ -z "$(tmux list-sessions 2>/dev/null)" ]; then
   notify-send "tmux" "No sessions running"
   exit 0
 fi
@@ -73,6 +88,9 @@ case "$choice" in
     dir=$(focused_dir)
     [ -n "$name" ] || name=$(free_name "$dir")
     exec ghostty -e tmux new-session -s "$name" -c "$dir"
+    ;;
+  "browse directory")
+    exec ghostty -e "$HOME/.config/hypr/scripts/tmux-menu.sh" browse "$(focused_dir)"
     ;;
   "attach session")
     s=$(pick_session attach)

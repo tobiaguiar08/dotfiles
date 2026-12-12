@@ -1,0 +1,10 @@
+# Keymap for the directory picker only (tmux-menu.sh sets YAZI_CONFIG_HOME).
+# Enter picks the hovered folder, or the current one when a file is hovered.
+# "." picks the current folder. h/l still move around.
+# Quit from inside the shell command: a separate "quit" action races it
+# and exits before the choice is written.
+[mgr]
+prepend_keymap = [
+	{ on = "<Enter>", run = 'shell --block -- d=%h; [ -d "$d" ] || d=$PWD; printf "%%s\n" "$d" > "$PICK_FILE"; ya emit quit', desc = "Open tmux session here" },
+	{ on = ".",       run = 'shell --block -- printf "%%s\n" "$PWD" > "$PICK_FILE"; ya emit quit', desc = "Open tmux session in current folder" },
+]
