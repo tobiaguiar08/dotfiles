@@ -20,10 +20,34 @@ pick_session() {
     | fuzzel --dmenu --prompt "$1> " --width 30 --lines 8
 }
 
+# Directory of the focused terminal: cwd of the deepest process under it.
+# Falls back to $HOME when the focused window is not a terminal.
+focused_dir() {
+  win=$(hyprctl activewindow -j)
+  pid=$(printf '%s' "$win" | jq -r .pid)
+  case "$(printf '%s' "$win" | jq -r .class)" in
+    *ghostty*) ;;
+    *) printf '%s\n' "$HOME"; return ;;
+  esac
+  while child=$(pgrep -P "$pid" | tail -1); [ -n "$child" ]; do pid=$child; done
+  readlink "/proc/$pid/cwd" || printf '%s\n' "$HOME"
+}
+
 case "$choice" in
   "new session")
-    name=$(printf '' | fuzzel --dmenu --prompt "name> " --lines 0 --width 30)
-    [ -n "$name" ] && exec ghostty -e tmux new-session -s "$name"
+    name=$(printf '' | fuzzel --dmenu --prompt "name (empty = dir)> " --lines 0 --width 30)
+    dir=$(focused_dir)
+    if [ -z "$name" ]; then
+      base=$(basename "$dir")
+      [ "$base" != "/" ] || base=root
+      name=$base
+      n=2
+      while tmux has-session -t "=$name" 2>/dev/null; do
+        name="$base-$n"
+        n=$((n + 1))
+      done
+    fi
+    exec ghostty -e tmux new-session -s "$name" -c "$dir"
     ;;
   "attach session")
     s=$(pick_session attach)
