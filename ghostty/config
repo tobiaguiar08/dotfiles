@@ -4,3 +4,4 @@ theme = TokyoNight
 window-decoration = false
 confirm-close-surface = false
 keybind = ctrl+shift+j=unbind
+keybind = ctrl+shift+p=write_screen_file:paste,plain
