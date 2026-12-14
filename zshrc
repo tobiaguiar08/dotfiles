@@ -67,3 +67,5 @@ fi
 
 # pi plan-metadata guard: install git hooks into the current repo
 alias pi-guard-init="$HOME/.pi/agent/plan-metadata/install-hooks.sh"
+
+command -v direnv >/dev/null && eval "$(direnv hook zsh)"
