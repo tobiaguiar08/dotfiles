@@ -1,3 +1,6 @@
+# Load .envrc before the instant prompt, so direnv output does not break it.
+(( ${+commands[direnv]} )) && emulate zsh -c "$(direnv export zsh)"
+
 # Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
 # Initialization code that may require console input (password prompts, [y/n]
 # confirmations, etc.) must go above this block; everything else may go below.
@@ -68,4 +71,4 @@ fi
 # pi plan-metadata guard: install git hooks into the current repo
 alias pi-guard-init="$HOME/.pi/agent/plan-metadata/install-hooks.sh"
 
-command -v direnv >/dev/null && eval "$(direnv hook zsh)"
+(( ${+commands[direnv]} )) && emulate zsh -c "$(direnv hook zsh)"
