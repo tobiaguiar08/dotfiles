@@ -1,6 +1,6 @@
 # Hyprland + mouseless cheat sheet
 
-ALT = Alt key. Bindings source of truth: `~/.config/hypr/hyprland.conf`.
+ALT = Alt key. Bindings source of truth: `~/.config/hypr/hyprland.lua` (0.53.3: `hyprland.conf`).
 In Hyprland, ALT+/ shows a live, searchable list of every binding.
 
 ## Getting in and out
