@@ -3,12 +3,13 @@
   "layer": "bottom",
   "position": "top",
   "height": 28,
-  "modules-left": ["custom/launcher", "hyprland/workspaces", "hyprland/window"],
+  "modules-left": ["custom/launcher", "ext/workspaces", "hyprland/window"],
   "modules-center": ["clock"],
   "modules-right": ["cpu", "memory", "pulseaudio", "network", "tray", "custom/help", "custom/power"],
 
   "custom/launcher": { "format": " apps", "on-click": "fuzzel", "tooltip-format": "App launcher (ALT+Space)" },
-  "hyprland/workspaces": { "on-click": "activate", "format": "{id}" },
+  // Not hyprland/workspaces: its clicks send a command that Lua-configured Hyprland rejects.
+  "ext/workspaces": { "on-click": "activate" },
   "hyprland/window": { "max-length": 60, "separate-outputs": true },
   "clock": { "format": "{:%a %d %b  %H:%M}", "tooltip-format": "<tt>{calendar}</tt>" },
   "cpu": { "format": " {usage}%", "interval": 5, "on-click": "ghostty -e htop" },
