@@ -101,6 +101,9 @@ hl.config({
         disable_hyprland_logo      = true,
         force_default_wallpaper    = 0,
         background_color           = "rgb(1a1b26)",
+        -- Only rescue new windows that are fully off screen. Forcing them inside one
+        -- monitor pushes the flameshot window, which spans all three, off to the left.
+        new_float_force_onscreen   = 1,
     },
 })
 
