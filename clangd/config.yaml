@@ -1,0 +1,42 @@
+# User-wide clangd settings, for every C project.
+#
+# The target (ARM, RISC-V, host) comes from each file's entry in
+# compile_commands.json. Do not add -march, -mabi or --target here: they
+# would also reach host builds and break them.
+#
+# This only removes GCC flags that clang 21 rejects. Removing a flag that a
+# project does not use has no effect.
+CompileFlags:
+  Remove:
+    # CPU names clang does not know. These leave clangd with no AST at all.
+    - -mcpu=hazard3*
+    - -mtune=size
+    # Arm
+    - -mthumb-interwork
+    - -mslow-flash-data
+    - -mpoke-function-name
+    - -mfp16-format=*
+    - -mword-relocations
+    - -mtpcs-frame
+    - -mno-sched-prolog
+    # RISC-V
+    - -mno-riscv-attribute
+    - -mbranch-cost=*
+    - -mpreferred-stack-boundary=*
+    - -mno-fdiv
+    # Any target
+    - -fanalyzer
+    - -fcallgraph-info*
+    - -fconserve-stack
+    - -fdump-*
+    - -fipa-*
+    - -fno-ipa-*
+    - -fira-*
+    - -fno-allow-store-data-races
+    - -fno-printf-return-value
+    - -fno-reorder-functions
+    - -fno-shrink-wrap
+    - -fno-toplevel-reorder
+    - -fno-tree-loop-distribute-patterns
+    - -fstrict-volatile-bitfields
+    - -fno-strict-volatile-bitfields
