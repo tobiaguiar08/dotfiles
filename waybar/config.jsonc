@@ -5,13 +5,16 @@
   "height": 28,
   "modules-left": ["custom/launcher", "ext/workspaces", "hyprland/window"],
   "modules-center": ["clock"],
-  "modules-right": ["cpu", "memory", "pulseaudio", "network", "tray", "custom/help", "custom/power"],
+  "modules-right": ["custom/claude-plan", "custom/claude-api", "cpu", "memory", "pulseaudio", "network", "tray", "custom/help", "custom/power"],
 
   "custom/launcher": { "format": " apps", "on-click": "fuzzel", "tooltip-format": "App launcher (ALT+Space)" },
   // Not hyprland/workspaces: its clicks send a command that Lua-configured Hyprland rejects.
   "ext/workspaces": { "on-click": "activate" },
   "hyprland/window": { "max-length": 60, "separate-outputs": true },
   "clock": { "format": "{:%a %d %b  %H:%M}", "tooltip-format": "<tt>{calendar}</tt>" },
+  // Plan quota and Console API spend. Credentials stay in ~/.config/ai-usagebar, outside this repo.
+  "custom/claude-plan": { "exec": "~/src/ai-usagebar/target/release/ai-usagebar --vendor anthropic --icon plan --json", "return-type": "json", "interval": 300, "on-click": "ghostty -e ~/src/ai-usagebar/target/release/ai-usagebar-tui" },
+  "custom/claude-api": { "exec": "~/src/ai-usagebar/target/release/ai-usagebar --vendor anthropic_api --icon api --json", "return-type": "json", "interval": 300, "on-click": "ghostty -e ~/src/ai-usagebar/target/release/ai-usagebar-tui" },
   "cpu": { "format": " {usage}%", "interval": 5, "on-click": "ghostty -e htop" },
   "memory": { "format": "󰍛 {percentage}%", "interval": 5, "on-click": "ghostty -e htop" },
   "pulseaudio": { "format": " {volume}%", "format-muted": " muted", "on-click": "pavucontrol", "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" },
