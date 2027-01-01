@@ -19,11 +19,19 @@ CompileFlags:
     - -mword-relocations
     - -mtpcs-frame
     - -mno-sched-prolog
+    - -mgeneral-regs-only
     # RISC-V
     - -mno-riscv-attribute
     - -mbranch-cost=*
     - -mpreferred-stack-boundary=*
     - -mno-fdiv
+    # Linux kernel modules
+    - -mindirect-branch=*
+    - -mindirect-branch-register
+    - -mrecord-mcount
+    - -fzero-init-padding-bits=*
+    - -fmin-function-alignment=*
+    - -fsanitize=bounds-strict
     # Any target
     - -fanalyzer
     - -fcallgraph-info*
@@ -40,3 +48,10 @@ CompileFlags:
     - -fno-tree-loop-distribute-patterns
     - -fstrict-volatile-bitfields
     - -fno-strict-volatile-bitfields
+---
+# CMRX syscall stubs are naked functions with "(void) arg;" lines. GCC emits
+# no code for those, but clang allows only asm there. Keep the check elsewhere.
+If:
+  PathMatch: .*/cmrx/src/lib/.*
+Diagnostics:
+  Suppress: non_asm_stmt_in_naked_function
