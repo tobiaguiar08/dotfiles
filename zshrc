@@ -60,6 +60,9 @@ fi
 # Colored GCC warnings and errors
 export GCC_COLORS='error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01'
 
+# Every CMake project writes compile_commands.json, which clangd needs
+export CMAKE_EXPORT_COMPILE_COMMANDS=ON
+
 # Personal Zsh extensions from ~/.config/zsh
 if [ -f "$HOME/.config/zsh/init.zsh" ]; then
   source "$HOME/.config/zsh/init.zsh"
