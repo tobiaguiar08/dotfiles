@@ -9,12 +9,7 @@
 -- The USB-C dock renames connectors between boots (DP-3/DP-4 vs DP-4/DP-5),
 -- so match any monitor and let Hyprland place them left to right.
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
--- Samsung on the DP-to-HDMI adapter, mounted vertically. Matched by description
--- because the connector name changes. transform 1 = 90 deg, 3 = 270 deg.
-local samsung = "desc:Samsung Electric Company LF24T450F SERIAL"
--- At 0x0 the other monitors line up to its right. "auto-left" gave it a negative
--- position, which makes flameshot draw its help box across two monitors.
-hl.monitor({ output = samsung, mode = "preferred", position = "0x0", scale = 1, transform = 1 })
+-- Exceptions for one PC live in machines/<hostname>.lua, loaded at the end.
 
 ---------- Programs ----------
 local terminal    = "ghostty"
@@ -209,24 +204,7 @@ run("XF86AudioPlay", "playerctl play-pause", { locked = true })
 run("XF86AudioNext", "playerctl next", { locked = true })
 run("XF86AudioPrev", "playerctl previous", { locked = true })
 
----------- Window rules ----------
--- Flameshot opens one window; stretch it over all monitors so a region can
--- be selected anywhere. From flameshot.org/docs/guide/wayland-help.
--- Anchored on the vertical Samsung, the leftmost monitor (origin 0,0).
--- Size is the layout bounding box: 1080 + 1920 + 1920 wide, 1920 tall.
--- Update it if the monitor layout changes. Capture itself uses grim
--- (useGrimAdapter in ~/.config/flameshot/flameshot.ini).
-hl.window_rule({
-    name  = "flameshot-multi-display-fix",
-    match = { class = "flameshot" },
-
-    animation        = "fade",
-    rounding         = 0,
-    border_size      = 0,
-    fullscreen_state = "0 0",
-    float            = true,
-    pin              = true,
-    monitor          = samsung,
-    move             = { 0, 0 },
-    size             = { 4920, 1920 },
-})
+---------- This machine ----------
+-- machine.lua is a link that install.sh points at machines/<hostname>.lua, or at
+-- machines/default.lua when this PC has no file of its own.
+require("machine")
