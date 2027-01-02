@@ -9,12 +9,28 @@ from hypr_axi.connection import Fields, Hyprland
 @dataclass(frozen=True, slots=True)
 class Monitor:
     name: str
+    # In the units of window positions, as the user sees it after rotation.
     x: int
+    y: int
+    width: float
+    height: float
+    # Pixels for each of these units.
+    scale: float
     workspace: str
+    workspace_key: str
     special_workspace: str
     focused: bool
     powered: bool
     disabled: bool
+
+    @property
+    def visible(self) -> str:
+        """A special workspace covers the normal one."""
+        return self.special_workspace or self.workspace
+
+    @property
+    def visible_key(self) -> str:
+        return self.special_workspace or self.workspace_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +52,10 @@ class Window:
     pid: int
     floating: bool
     fullscreen: bool
+    # False for a tab behind another one, for example.
+    visible: bool
+    position: tuple[int, int]
+    size: tuple[int, int]
     focused: bool
     # The addresses of its tabs, when it is one of several in the same place.
     group: Sequence[str]
@@ -50,15 +70,50 @@ def read_monitors(hyprland: Hyprland) -> list[Monitor]:
 
 
 def _monitor(item: Fields) -> Monitor:
+    workspace = item.inner("activeWorkspace")
+    scale = item.decimal("scale")
+    sides = item.number("width"), item.number("height")
+    # Odd numbers are the quarter turns.
+    width, height = reversed(sides) if item.number("transform") % 2 else sides
     return Monitor(
         name=item.text("name"),
         x=item.number("x"),
-        workspace=item.inner("activeWorkspace").text("name"),
+        y=item.number("y"),
+        width=width / scale,
+        height=height / scale,
+        scale=scale,
+        workspace=workspace.text("name"),
+        workspace_key=workspace.text("address"),
         special_workspace=item.inner("specialWorkspace").text("name"),
         focused=item.flag("focused"),
         powered=item.flag("dpmsStatus"),
         disabled=item.flag("disabled"),
     )
+
+
+# An animation without settings of its own takes those of the next one.
+_SWITCH_ANIMATIONS = (
+    ("workspacesIn", "workspaces", "global"),
+    ("workspacesOut", "workspaces", "global"),
+    ("specialWorkspaceIn", "specialWorkspace", "workspaces", "global"),
+    ("specialWorkspaceOut", "specialWorkspace", "workspaces", "global"),
+    ("windowsMove", "windows", "global"),
+)
+
+
+def read_switch_seconds(hyprland: Hyprland) -> float:
+    """How long the longest animation takes that a switch of workspaces can start."""
+    speeds = {
+        item.text("name"): item.decimal("speed") if item.flag("enabled") else 0.0
+        for item in hyprland.objects_of_first_list("animations")
+        if item.flag("overridden")
+    }
+    used = [
+        next((speeds[name] for name in names if name in speeds), 0.0)
+        for names in _SWITCH_ANIMATIONS
+    ]
+    # Hyprland counts in tenths of a second.
+    return max(used) / 10
 
 
 def read_workspaces(hyprland: Hyprland) -> list[Workspace]:
@@ -67,6 +122,12 @@ def read_workspaces(hyprland: Hyprland) -> list[Workspace]:
         for item in hyprland.objects("workspaces")
     ]
     return sorted(workspaces, key=lambda workspace: _by_number(workspace.key))
+
+
+def workspace_key(text: str, workspaces: Sequence[Workspace]) -> str | None:
+    """A workspace by its name or number. The name counts first."""
+    named = {workspace.name: workspace.key for workspace in workspaces}
+    return named.get(text) or next((item.key for item in workspaces if item.key == text), None)
 
 
 def _by_number(key: str) -> tuple[bool, int, str]:
@@ -100,6 +161,9 @@ def _window(item: Fields, focused: str | None) -> Window:
         pid=item.number("pid"),
         floating=item.flag("floating"),
         fullscreen=item.number("fullscreen") > 0,
+        visible=item.flag("visible"),
+        position=item.pair("at"),
+        size=item.pair("size"),
         focused=item.text("address") == focused,
         group=item.texts("grouped"),
         focus_order=item.number("focusHistoryID"),

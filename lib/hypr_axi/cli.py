@@ -20,6 +20,7 @@ from hypr_axi.connection import connect
 from hypr_axi.desktop import read_monitors, read_windows, read_workspaces
 from hypr_axi.doctor import diagnose
 from hypr_axi.permission import asking
+from hypr_axi.shot import take
 from hypr_axi.version import VERSION
 
 DESCRIPTION = "See the monitors, windows, keys and problems of Hyprland, and move its windows"
@@ -65,6 +66,20 @@ To find errors on disk, Hyprland runs the Lua files outside the session, with
 the commands that they start directly, not in an event.
 
 Exit status 0 also with problems. A check that could not run is a problem."""
+
+_SHOT_EPILOG = f"""\
+examples:
+  hypr-axi shot
+  hypr-axi shot 5
+
+Prints the path of a PNG of the whole monitor, and where the windows are in it,
+as width x height + left + top. The next picture of that monitor replaces it.
+Only windows that can be seen are listed.
+
+The workspace must be visible and the screen not locked: this command never
+changes what the user sees.
+The picture shows whatever is on the screen, also private things.
+{_NOTES}"""
 
 _RELOAD_EPILOG = """\
 Verifies the files first, with the Hyprland that runs. With errors it changes
@@ -129,6 +144,10 @@ def _binds(options: Namespace) -> Document:
 
 def _doctor(_: Namespace) -> Document:
     return views.doctor(diagnose(connect(), _REPOSITORY, errors_on_disk))
+
+
+def _shot(options: Namespace) -> Document:
+    return views.shot(take(connect(), options.workspace))
 
 
 def _reload(_: Namespace) -> Document:
@@ -207,6 +226,21 @@ def _parser() -> Parser:
     move.set_defaults(show=_move)
     move.add_argument("address", metavar="ADDRESS", help="from `hypr-axi windows`")
     move.add_argument("--workspace", required=True, metavar="N", help="1 to 9")
+
+    shot = commands.add_parser(
+        "shot",
+        help="a picture of a visible workspace",
+        description="Save a picture of a workspace that a monitor shows now.",
+        epilog=_SHOT_EPILOG,
+    )
+    shot.set_defaults(show=_shot)
+    shot.add_argument(
+        "workspace",
+        nargs="?",
+        type=not_empty,
+        metavar="W",
+        help="such as 5 or special:magic (default: the one with the focus)",
+    )
 
     reloader = commands.add_parser(
         "reload",

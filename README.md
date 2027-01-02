@@ -36,7 +36,8 @@ nvim read the file again and waits for results about the new text. `hypr-axi`
 shows them the monitors, windows and key bindings. `hypr-axi doctor` lists
 what is wrong with the desktop and how to correct it, and `hypr-axi reload`
 loads the config only if it has no errors. `focus` and `move` act on a window,
-and ask first when that moves the keyboard focus. The Python
+and ask first when that moves the keyboard focus. `shot` saves a picture of a
+visible workspace. The Python
 code needs 3.12; `python3 -m pytest` tests it with its own nvim, tmux and a
 fake Hyprland, and `python3 -m pytest tests/axi` tests one area.
 

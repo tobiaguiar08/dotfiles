@@ -41,6 +41,18 @@ class Fields:
             raise self._unknown(f"no whole number in {name!r}")
         return value
 
+    def decimal(self, name: str) -> float:
+        value = self._values.get(name)
+        if not isinstance(value, int | float) or isinstance(value, bool):
+            raise self._unknown(f"no number in {name!r}")
+        return float(value)
+
+    def pair(self, name: str) -> tuple[int, int]:
+        match self._values.get(name):
+            case [int(first), int(second)]:
+                return first, second
+        raise self._unknown(f"no pair of whole numbers in {name!r}")
+
     def flag(self, name: str) -> bool:
         value = self._values.get(name)
         if not isinstance(value, bool):
@@ -65,10 +77,31 @@ class Fields:
 
 @dataclass(frozen=True, slots=True)
 class Hyprland:
+    """`path` is that of its socket, $XDG_RUNTIME_DIR/hypr/<session>/.socket.sock."""
+
     path: Path
+
+    @property
+    def runtime(self) -> Path:
+        return self.path.parents[2]
+
+    def display(self) -> str:
+        """Its WAYLAND_DISPLAY. That of the caller can be of another session."""
+        try:
+            _, name, *_ = (self.path.parent / "hyprland.lock").read_text().splitlines()
+        except (OSError, ValueError) as err:
+            raise CommandError(f"cannot find the display of Hyprland: {err}") from err
+        return name
 
     def objects(self, request: str) -> list[Fields]:
         return [Fields(request, item) for item in self._list(request)]
+
+    def objects_of_first_list(self, request: str) -> list[Fields]:
+        """For an answer that is a list of lists."""
+        first, *_ = self._list(request) or [None]
+        if not isinstance(first, list):
+            raise CommandError(f"Hyprland answered {request!r} without a list in the list")
+        return [Fields(request, item) for item in first]
 
     def single(self, request: str) -> Fields | None:
         """None for the empty object, with which Hyprland says "there is none"."""

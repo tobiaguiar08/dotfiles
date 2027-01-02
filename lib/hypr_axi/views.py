@@ -6,8 +6,9 @@ from collections.abc import Sequence
 from axi.command import UsageError, select, shorten
 from axi.toon import Document, Row
 from hypr_axi.binds import Bind, Combination, require_known_key
-from hypr_axi.desktop import Monitor, Window, Workspace
+from hypr_axi.desktop import Monitor, Window, Workspace, workspace_key
 from hypr_axi.doctor import Problem
+from hypr_axi.shot import Shot
 
 WINDOW_FIELDS = ("address", "workspace", "class", "title", "focused")
 WINDOW_EXTRA = ("pid", "floating", "fullscreen")
@@ -15,7 +16,7 @@ BIND_FIELDS = ("key", "label")
 BIND_EXTRA = ("submap", "works_when_locked", "dispatcher")
 
 # The workspaces that have a key. They exist for Hyprland only while in use.
-_UNUSED = {str(number): str(number) for number in range(1, 10)}
+_NUMBERED = [str(number) for number in range(1, 10)]
 
 
 def home(
@@ -29,7 +30,7 @@ def home(
         {
             "monitor": monitor.name,
             "state": _state(monitor),
-            "visible_workspace": _visible(monitor),
+            "visible_workspace": "none" if monitor.disabled else monitor.visible,
             "focused": monitor.focused,
         }
         for monitor in monitors
@@ -61,13 +62,6 @@ def _state(monitor: Monitor) -> str:
     return "on" if monitor.powered else "asleep"
 
 
-def _visible(monitor: Monitor) -> str:
-    """A special workspace covers the normal one."""
-    if monitor.disabled:
-        return "none"
-    return monitor.special_workspace or monitor.workspace
-
-
 def windows(
     found: Sequence[Window],
     workspaces: Sequence[Workspace],
@@ -86,13 +80,13 @@ def windows(
 
 
 def _workspace_key(text: str, workspaces: Sequence[Workspace]) -> str:
-    """A workspace can have a name that is not its number."""
-    named = {workspace.name: workspace.key for workspace in workspaces}
-    numbered = {workspace.key: workspace.key for workspace in workspaces}
-    known = {**_UNUSED, **numbered, **named}
-    if text not in known:
-        raise UsageError(f"no workspace {text!r}", [f"workspaces: {', '.join(known)}"])
-    return known[text]
+    key = workspace_key(text, workspaces)
+    if key:
+        return key
+    if text in _NUMBERED:
+        return text
+    known = dict.fromkeys([*_NUMBERED, *(workspace.name for workspace in workspaces)])
+    raise UsageError(f"no workspace {text!r}", [f"workspaces: {', '.join(known)}"])
 
 
 def _window_row(window: Window, *, full: bool) -> Row:
@@ -148,3 +142,30 @@ def doctor(problems: Sequence[Problem]) -> Document:
         {"area": item.area, "problem": item.problem, "fix": item.fix} for item in problems
     ]
     return {"count": f"{len(rows)} problems", "problems": rows}
+
+
+def shot(taken: Shot) -> Document:
+    rows: list[Row] = [
+        {
+            "address": window.address,
+            "class": shorten(window.program),
+            "title": shorten(window.title),
+            "area": _area(window, taken.monitor),
+        }
+        for window in taken.windows
+    ]
+    return {
+        "image": str(taken.image),
+        "monitor": taken.monitor.name,
+        "workspace": taken.monitor.visible,
+        "windows": rows,
+    }
+
+
+def _area(window: Window, monitor: Monitor) -> str:
+    """Where the window is in the image, as width x height + left + top."""
+    left, top = window.position[0] - monitor.x, window.position[1] - monitor.y
+    width, height, left, top = (
+        round(length * monitor.scale) for length in (*window.size, left, top)
+    )
+    return f"{width}x{height}{left:+}{top:+}"

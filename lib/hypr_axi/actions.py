@@ -118,7 +118,7 @@ def _find_again(hyprland: Hyprland, window: Window) -> Window:
 def _focused_workspace(hyprland: Hyprland) -> str | None:
     for monitor in read_monitors(hyprland):
         if monitor.focused:
-            return monitor.special_workspace or monitor.workspace
+            return monitor.visible
     return None
 
 

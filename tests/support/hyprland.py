@@ -24,11 +24,18 @@ def workspace(key: str, monitor: str, name: str | None = None) -> _Object:
     return {"id": None, **_place(key, name), "monitor": monitor}
 
 
-def monitor(name: str, x: int, workspace: str, **changes: object) -> _Object:
+def monitor(
+    name: str, x: int, workspace: str, workspace_name: str | None = None, **changes: object
+) -> _Object:
     return {
         "name": name,
         "x": x,
-        "activeWorkspace": _place(workspace),
+        "y": 0,
+        "width": 1920,
+        "height": 1080,
+        "transform": 0,
+        "scale": 1,
+        "activeWorkspace": _place(workspace, workspace_name),
         "specialWorkspace": {"name": ""},
         "focused": False,
         "dpmsStatus": True,
@@ -48,6 +55,9 @@ def window(
         "pid": 42,
         "floating": False,
         "fullscreen": 0,
+        "visible": True,
+        "at": [0, 0],
+        "size": [100, 100],
         "grouped": [],
         "focusHistoryID": order,
         **changes,
@@ -76,6 +86,7 @@ class Session:
     def __init__(self, runtime: Path, name: str) -> None:
         directory = runtime / "hypr" / name
         directory.mkdir(parents=True)
+        (directory / "hyprland.lock").write_text("1\nwayland-7\n")
         self.answers: dict[str, object] = {
             "j/monitors all": [monitor("left", 0, "1", focused=True)],
             "j/workspaces": [workspace("1", "left")],
@@ -83,6 +94,8 @@ class Session:
             "j/activewindow": {},
             "j/binds": [],
             "j/configerrors": [""],
+            "j/animations": [[], []],
+            "j/locked": {"locked": False},
             "j/version": {"version": "0.57.2"},
             "reload": "ok",
         }
@@ -140,28 +153,33 @@ class Session:
 
 class Computer:
     def __init__(self, directory: Path) -> None:
-        self._directory = directory
+        self.runtime = directory
         # Without hypridle, nobody knows whether the user types.
-        programs = directory / "bin"
-        programs.mkdir()
-        (programs / "pgrep").write_text("#!/bin/sh\nexit 1\n")
-        (programs / "pgrep").chmod(0o755)
+        self._programs = directory / "bin"
+        self._programs.mkdir()
+        self.program("pgrep", "exit 1")
         private = {k: v for k, v in os.environ.items() if not k.startswith("HYPRLAND")}
-        self._env = {
+        self.env = {
             **private,
             "XDG_RUNTIME_DIR": str(directory),
             "HOME": str(directory),
-            "PATH": f"{programs}:{os.environ['PATH']}",
+            "PATH": f"{self._programs}:{os.environ['PATH']}",
         }
         self._sessions: list[Session] = []
 
+    def program(self, name: str, script: str) -> None:
+        """Put a shell script in front of the real program."""
+        path = self._programs / name
+        path.write_text(f"#!/bin/sh\n{script}\n")
+        path.chmod(0o755)
+
     def start(self, name: str) -> Session:
-        session = Session(self._directory, name)
+        session = Session(self.runtime, name)
         self._sessions.append(session)
         return session
 
     def axi(self, *arguments: str, **variables: str) -> Result:
-        return run("hypr/hypr-axi", arguments, self._directory, {**self._env, **variables})
+        return run("hypr/hypr-axi", arguments, self.runtime, {**self.env, **variables})
 
     def close(self) -> None:
         for session in self._sessions:
