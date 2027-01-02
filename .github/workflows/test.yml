@@ -1,0 +1,29 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install ruff==0.17.8 mypy==2.5.0 pyright==1.1.414 pytest==9.0.2
+      - run: ruff check
+      - run: ruff format --check
+      - run: mypy
+      - run: pyright
+      - name: shellcheck
+        run: git grep -lE '^#!.*\b(ba)?sh$' -- ':!zsh/bin' | xargs shellcheck

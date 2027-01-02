@@ -41,6 +41,8 @@ To install these dotfiles on a clean Ubuntu and run every test there:
 docker build -f tests/install/Dockerfile -t dotfiles-test . && docker run --rm --init dotfiles-test
 ```
 
+GitHub runs the checks of `.github/workflows/test.yml` on every push.
+
 ## Settings for one machine
 
 `hypr/machines/<hostname>.lua` holds the monitor layout of one PC. A PC without
