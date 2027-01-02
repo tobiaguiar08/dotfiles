@@ -36,6 +36,7 @@ jobs:
       matrix:
         # One job per directory, so that a failure names the area.
         area:
+          - tests/agents
           - tests/axi
           - tests/hypr
           - tests/install

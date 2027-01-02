@@ -43,7 +43,7 @@ until nvim-axi lsp | grep -F README.md; do
 done
 
 # At the same time: the areas share nothing.
-areas='tests/axi tests/hypr tests/install tests/nvim/check tests/nvim/test_*.py'
+areas='tests/agents tests/axi tests/hypr tests/install tests/nvim/check tests/nvim/test_*.py'
 for area in $areas; do
 	log=$work/$(printf '%s' "$area" | tr / _)
 	(python3 -m pytest -q -p no:cacheprovider "$area" >"$log" 2>&1 || : >"$log.failed") &
