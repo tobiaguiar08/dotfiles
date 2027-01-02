@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-COMMAND = Path(__file__).parent.parent / "tools/nvim/nvim-axi"
+COMMAND = Path(__file__).parents[2] / "tools/nvim/nvim-axi"
 _DEADLINE = 10.0
 
 # A server inside nvim that accepts every request.

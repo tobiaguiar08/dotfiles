@@ -2,7 +2,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from desktop import Desktop
+
+from support.desktop import Desktop
 
 
 @pytest.fixture

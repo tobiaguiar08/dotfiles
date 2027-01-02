@@ -30,8 +30,8 @@ Every file in `tools/*/` is a command that `install.sh` links into
 `~/.local/bin`. Hyprland 0.53 reads only `hypr/hyprland.conf`.
 
 `nvim-axi` shows agents the language servers and problems of every running
-nvim, by tmux window. The Python code needs 3.12; `python3 -m pytest` tests it
-with its own nvim and tmux.
+nvim, by tmux window. The Python code needs 3.12; `python3 -m pytest` tests it with its own nvim and tmux, and
+`python3 -m pytest tests/axi` tests one area.
 
 ## Settings for one machine
 
