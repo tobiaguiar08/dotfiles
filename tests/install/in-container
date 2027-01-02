@@ -8,7 +8,20 @@ fail() {
 }
 
 ./install.sh
-[ "$(./install.sh | tail -n 1)" = 'links unchanged' ] || fail 'the second install changed something'
+
+# Do what install.sh asks for: lines such as "missing: ~/.oh-my-zsh (URL)".
+./install.sh | sed -n 's/^missing: ~\/\(.*\) (\(.*\))$/\1 \2/p' |
+	while read -r path url; do
+		git clone --quiet --depth 1 "$url" "$HOME/$path"
+	done
+again=$(./install.sh)
+[ "$(printf '%s\n' "$again" | tail -n 1)" = 'links unchanged' ] || fail 'the second install changed something'
+missing=$(printf '%s\n' "$again" | grep -e '^missing: ' -e '^missing for shell') && fail "$missing"
+
+# Any message at the start of zsh is an error. p10k is the theme.
+# shellcheck disable=SC2016 # for zsh to expand
+started=$(zsh -ic 'print -- "theme=${+functions[p10k]}"' 2>&1 </dev/null) || fail "zsh: $started"
+[ "$started" = 'theme=1' ] || fail "zsh: $started"
 
 for tool in tools/*/*; do
 	name=${tool##*/}
