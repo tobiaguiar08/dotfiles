@@ -60,6 +60,11 @@ class Tmux:
         """Put a shell script in front of the real program."""
         _script(self._programs / name, script)
 
+    def home_program(self, name: str, script: str) -> None:
+        path = self.home / name
+        path.parent.mkdir(parents=True)
+        _script(path, script)
+
     def real_fzf(self) -> None:
         (self._programs / "fzf").unlink()
 

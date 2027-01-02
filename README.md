@@ -42,8 +42,9 @@ loads the config only if it has no errors. `focus` and `move` act on a window,
 and ask first when that moves the keyboard focus. `shot` saves a picture of a
 visible workspace.
 
-`tmux-windows` lists the windows of every tmux server in one fzf list and moves
-the terminal to the one you choose, also to another server. It leaves out a
+`tmux-windows`, on `prefix w` in tmux, lists the windows of every tmux server in
+one fzf list and moves the terminal to the one you choose, also to another
+server. It leaves out a
 server that has this terminal in one of its panes, since tmux would then show
 itself. It does not see that through ssh.
 

@@ -14,6 +14,16 @@ exec zsh
 | --- | --- |
 | `Ctrl-G` / `asp` | start or continue a session of Claude or Cline |
 
+## tmux windows
+
+| Key | Action |
+| --- | --- |
+| `Ctrl-Space` `w` | find a window on every tmux server, and go there |
+| `Ctrl-Space` `W` | tree of this server, to also kill, tag or rename |
+
+`tmux-windows` does the same from a shell outside of tmux. When leaving would
+end a session, it asks: `k` keeps it, `d` lets it end, any other key stays.
+
 ## Navigation
 
 | Command / Shortcut | Action |
