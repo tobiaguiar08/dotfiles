@@ -48,6 +48,8 @@ def bind(modmask: int, key: str, description: str = "", **changes: object) -> _O
         "description": description,
         "submap": "",
         "locked": False,
+        "release": False,
+        "longPress": False,
         "dispatcher": "HL.Dispatcher(exec_cmd)",
         **changes,
     }
@@ -66,11 +68,14 @@ class Session:
             "j/activewindow": {},
             "j/binds": [],
             "j/configerrors": [""],
+            "j/version": {"version": "0.57.2"},
+            "reload": "ok",
         }
+        self.requests: list[str] = []
         self._listener = socket.socket(socket.AF_UNIX)
-        self._path = directory / ".socket.sock"
+        self.path = directory / ".socket.sock"
         self._waiting: list[socket.socket] = []
-        self._listener.bind(str(self._path))
+        self._listener.bind(str(self.path))
         self._listener.listen()
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
@@ -84,6 +89,7 @@ class Session:
             with connection:
                 request = connection.recv(4096).decode()
                 if request:
+                    self.requests.append(request)
                     answer = self.answers.get(request, "unknown request")
                     text = answer if isinstance(answer, str) else json.dumps(answer)
                     connection.sendall(text.encode())
@@ -91,14 +97,14 @@ class Session:
     def hang(self) -> None:
         """Run on without accepting, until the queue of connections is full."""
         self.stop()
-        self._path.unlink()
+        self.path.unlink()
         self._listener = socket.socket(socket.AF_UNIX)
-        self._listener.bind(str(self._path))
+        self._listener.bind(str(self.path))
         self._listener.listen(0)
 
     def fill_queue(self) -> None:
         connection = socket.socket(socket.AF_UNIX)
-        connection.connect(str(self._path))
+        connection.connect(str(self.path))
         self._waiting.append(connection)
 
     def stop(self) -> None:
@@ -118,7 +124,7 @@ class Computer:
     def __init__(self, directory: Path) -> None:
         self._directory = directory
         private = {k: v for k, v in os.environ.items() if not k.startswith("HYPRLAND")}
-        self._env = {**private, "XDG_RUNTIME_DIR": str(directory)}
+        self._env = {**private, "XDG_RUNTIME_DIR": str(directory), "HOME": str(directory)}
         self._sessions: list[Session] = []
 
     def start(self, name: str) -> Session:

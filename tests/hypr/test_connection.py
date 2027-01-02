@@ -27,7 +27,7 @@ def test_several_sessions_are_not_guessed(computer: Computer, session: Session) 
     computer.start("two")
     result = computer.axi("binds")
     assert result.status == 1
-    assert "HYPRLAND_INSTANCE_SIGNATURE=two hypr-axi" in result.output
+    assert "Put `HYPRLAND_INSTANCE_SIGNATURE=two`" in result.output
 
 
 @pytest.mark.parametrize("full", [False, True])

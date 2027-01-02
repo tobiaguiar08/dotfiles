@@ -33,7 +33,8 @@ Every file in `tools/*/` is a command that `install.sh` links into
 `nvim-axi` shows agents the language servers and problems of every running
 nvim, by tmux window. After an edit on disk, `nvim-axi check work:3` lets that
 nvim read the file again and waits for results about the new text. `hypr-axi`
-shows them the monitors, windows, key bindings and config errors. The Python
+shows them the monitors, windows and key bindings. `hypr-axi reload`
+loads the config only if it has no errors. The Python
 code needs 3.12; `python3 -m pytest` tests it with its own nvim, tmux and a
 fake Hyprland, and `python3 -m pytest tests/axi` tests one area.
 

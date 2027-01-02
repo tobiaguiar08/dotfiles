@@ -6,6 +6,7 @@ The socket answers as hyprctl does, which exits 0 for a request that failed.
 import json
 import os
 import socket
+import struct
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,6 +76,29 @@ class Hyprland:
             raise CommandError(f"Hyprland answered {request!r} with more than texts")
         return texts
 
+    def run(self, command: str) -> None:
+        try:
+            answer = self._ask(command)
+        except CommandError as err:
+            raise CommandError(f"{err}, so it is unknown whether {command!r} took effect") from err
+        if answer != "ok":
+            raise CommandError(f"Hyprland refused {command!r}: {answer[:200] or 'no answer'}")
+
+    def version(self) -> tuple[int, ...]:
+        text = Fields("version", self._json("version")).text("version")
+        try:
+            return tuple(int(part) for part in text.split("."))
+        except ValueError as err:
+            raise CommandError(f"cannot read the Hyprland version {text!r}") from err
+
+    def process(self) -> Path:
+        """Its directory in /proc, asked from the kernel."""
+        with self._open() as connection:
+            size = struct.calcsize("3i")
+            credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, size)
+        pid, _, _ = struct.unpack("3i", credentials)
+        return Path("/proc") / str(pid)
+
     def _list(self, request: str) -> list[object]:
         answer = self._json(request)
         if not isinstance(answer, list):
@@ -93,30 +117,43 @@ class Hyprland:
     def _ask(self, request: str) -> str:
         answer = bytearray()
         try:
-            with socket.socket(socket.AF_UNIX) as connection:
-                connection.settimeout(_TIMEOUT)
-                connection.connect(str(self.path))
+            with self._open() as connection:
                 connection.sendall(request.encode())
                 while part := connection.recv(65536):
                     answer += part
-        # A full queue of connections, from a Hyprland that hangs for longer.
-        except (TimeoutError, BlockingIOError) as err:
-            raise CommandError(f"Hyprland did not answer within {_TIMEOUT:.0f} s") from err
         except OSError as err:
-            raise CommandError(f"the connection to Hyprland failed: {err.strerror}") from err
+            raise _failure(err) from err
         return answer.decode(errors="replace")
 
+    def _open(self) -> socket.socket:
+        connection = socket.socket(socket.AF_UNIX)
+        connection.settimeout(_TIMEOUT)
+        try:
+            connection.connect(str(self.path))
+        except OSError as err:
+            connection.close()
+            raise _failure(err) from err
+        return connection
 
-def connect() -> Hyprland:
+
+def _failure(err: OSError) -> CommandError:
+    # BlockingIOError: a full queue of connections, as Hyprland hangs for longer.
+    if isinstance(err, TimeoutError | BlockingIOError):
+        return CommandError(f"Hyprland did not answer within {_TIMEOUT:.0f} s")
+    return CommandError(f"the connection to Hyprland failed: {err.strerror}")
+
+
+def connect(*, to_change: bool = False) -> Hyprland:
     """The session of the caller, or else the only one that runs.
 
     A tmux server keeps the variable of the session it was started in, which
-    may have ended.
+    may have ended. Reading from the only other one is fine, changing is not.
     """
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
     paths = sorted(runtime.glob("hypr/*/.socket.sock"))
     running = {path.parent.name: path for path in paths if not _ended(path)}
-    own = running.get(os.environ.get(_SESSION, ""))
+    wanted = os.environ.get(_SESSION, "")
+    own = running.get(wanted)
     if own:
         return Hyprland(own)
     if not running:
@@ -124,9 +161,15 @@ def connect() -> Hyprland:
     if len(running) > 1:
         raise CommandError(
             f"{len(running)} Hyprland sessions are running, and {_SESSION} names none of them",
-            [f"Run `{_SESSION}={name} hypr-axi`" for name in running],
+            [f"Put `{_SESSION}={name}` before the command" for name in running],
         )
-    return Hyprland(*running.values())
+    [(name, path)] = running.items()
+    if wanted and to_change:
+        raise CommandError(
+            f"nothing changed: the session in {_SESSION} has ended, and another one runs",
+            [f"Run it with `{_SESSION}={name}` if you mean that one"],
+        )
+    return Hyprland(path)
 
 
 def _ended(path: Path) -> bool:

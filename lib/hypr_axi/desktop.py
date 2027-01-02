@@ -1,6 +1,5 @@
 """The parts of Hyprland's answers that the commands use."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from hypr_axi.connection import Fields, Hyprland
@@ -90,8 +89,3 @@ def _window(item: Fields, focused: str | None) -> Window:
         focused=item.text("address") == focused,
         focus_order=item.number("focusHistoryID"),
     )
-
-
-def read_config_errors(hyprland: Hyprland) -> Sequence[str]:
-    # Without errors, Hyprland answers with one empty text.
-    return [error for error in hyprland.texts("configerrors") if error.strip()]

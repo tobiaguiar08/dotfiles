@@ -7,8 +7,9 @@ from axi.command import Parser, extra_fields, identity, not_empty
 from axi.toon import Document
 from hypr_axi import views
 from hypr_axi.binds import parse_combination, read_binds
+from hypr_axi.config import errors_loaded, errors_on_disk, reload
 from hypr_axi.connection import connect
-from hypr_axi.desktop import read_config_errors, read_monitors, read_windows, read_workspaces
+from hypr_axi.desktop import read_monitors, read_windows, read_workspaces
 from hypr_axi.version import VERSION
 
 DESCRIPTION = "Show the monitors, windows and key bindings of the running Hyprland"
@@ -42,6 +43,11 @@ The label is the description in hypr/config/keybindings.lua. A key that is free
 in Hyprland can still have a meaning in tmux, nvim or another program."""
 
 
+_RELOAD_EPILOG = """\
+Verifies the files first, with the Hyprland that runs. With errors it changes
+nothing and exits with status 1."""
+
+
 def main(arguments: Sequence[str]) -> Document:
     options = _parser().parse_args(arguments)
     document: Document = options.show(options)
@@ -56,7 +62,7 @@ def _home(_: Namespace) -> Document:
             read_monitors(hyprland),
             read_workspaces(hyprland),
             read_windows(hyprland),
-            read_config_errors(hyprland),
+            errors_loaded(hyprland),
         ),
     }
 
@@ -75,6 +81,10 @@ def _windows(options: Namespace) -> Document:
 def _binds(options: Namespace) -> Document:
     key = parse_combination(options.key) if options.key else None
     return views.binds(read_binds(connect()), key=key, full=options.full, extra=options.fields)
+
+
+def _reload(_: Namespace) -> Document:
+    return reload(connect(to_change=True), errors_on_disk)
 
 
 def _parser() -> Parser:
@@ -106,6 +116,14 @@ def _parser() -> Parser:
         "--key", type=not_empty, metavar="KEY", help="only this combination, such as ALT+B"
     )
     _add_output_flags(binds, views.BIND_EXTRA)
+
+    reloader = commands.add_parser(
+        "reload",
+        help="verify the config, then load it",
+        description="Load the config again, if it has no errors.",
+        epilog=_RELOAD_EPILOG,
+    )
+    reloader.set_defaults(show=_reload)
     return parser
 
 
