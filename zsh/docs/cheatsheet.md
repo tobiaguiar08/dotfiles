@@ -12,7 +12,7 @@ zdocs
 
 Use `zhelp` or `zdocs` to open this cheatsheet in a rendered pager. If `vless` is unavailable, they fall back to plain `less -R`.
 
-## Sessions and workspaces
+## Sessions
 
 | Command / Shortcut | Action |
 | --- | --- |
@@ -20,8 +20,6 @@ Use `zhelp` or `zdocs` to open this cheatsheet in a rendered pager. If `vless` i
 | `gsp` | Goose session picker |
 | `Ctrl-]` | open tmux session picker |
 | `tsp` | tmux session picker |
-| `Alt-O` | open workspace control plane |
-| `wsr` | workspace control plane launcher |
 | `Alt-B` | open project-aware build picker |
 | `pbp` | project-aware build picker |
 

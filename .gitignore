@@ -1,3 +1,4 @@
+# Private paths, from a command that is gone. A PC can still have the file.
 zsh/workspaces.json
 /hypr/machine.lua
 /hypr/machine.conf
