@@ -6,10 +6,11 @@ import signal
 import subprocess
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 
-COMMAND = Path(__file__).parents[2] / "tools/nvim/nvim-axi"
+from support.command import TOOLS, Result, run
+
+COMMAND = TOOLS / "nvim/nvim-axi"
 _DEADLINE = 10.0
 
 # A server inside nvim that accepts every request.
@@ -26,12 +27,6 @@ vim.lsp.start({ name = "fake", root_dir = "/work", cmd = function()
   }
 end })
 """
-
-
-@dataclass(frozen=True)
-class Result:
-    status: int
-    output: str
 
 
 class Desktop:
@@ -51,16 +46,7 @@ class Desktop:
         self._frozen: list[int] = []
 
     def axi(self, *arguments: str, **variables: str) -> Result:
-        result = subprocess.run(
-            [COMMAND, *arguments],
-            cwd=self.files,
-            env={**self.env, **variables},
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert result.stderr == ""
-        return Result(result.returncode, result.stdout)
+        return run("nvim/nvim-axi", arguments, self.files, {**self.env, **variables})
 
     def nvim(self, *names: str) -> int:
         process = subprocess.Popen(
