@@ -1,0 +1,27 @@
+# Checks for the Python commands in tools/ and lib/. Nothing here is installed.
+[tool.pytest.ini_options]
+pythonpath = ["lib"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["lib"]
+extend-include = ["tools/nvim/nvim-axi"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PTH"]
+
+[tool.mypy]
+strict = true
+# The Python that has pytest, also when mypy runs from its own environment.
+python_executable = "python3"
+python_version = "3.12"
+mypy_path = "lib"
+files = ["lib", "tests"]
+
+# For the editor. mypy is the strict check; two of them would argue over style.
+[tool.pyright]
+pythonVersion = "3.12"
+extraPaths = ["lib", "tests"]
+typeCheckingMode = "standard"
