@@ -59,7 +59,9 @@ for dir in clangd dunst ghostty hypr nvim waybar zsh; do
 	link "$repo/$dir" "$HOME/.config/$dir"
 done
 
-link "$repo/bin/open-page" "$HOME/.local/bin/open-page"
+for tool in open-page user-idle; do
+	link "$repo/bin/$tool" "$HOME/.local/bin/$tool"
+done
 
 # Settings of this PC, picked by host name.
 machine=$(uname -n)

@@ -8,7 +8,10 @@ usage() {
 Usage: open-page [--workspace N] [URL|FILE]
 
 With a page: open it as a new tab in the Firefox window on workspace N, or in
-a new window there if it has none, then give the focus back.
+a new window there if it has none, then give the focus back. Waits up to 2
+minutes for a pause of 3 s in typing and mouse use. Without one, it shows a
+notification, opens nothing and exits with status 1. Starting a new window
+can take seconds, and typing during that time can still be interrupted.
 Without a page: focus that Firefox window, or open one.
 
   --workspace N  workspace 1-9 (default: $OPEN_PAGE_WORKSPACE, else 6)
@@ -75,7 +78,25 @@ windows() {
 		| sort_by(.focusHistoryID)[] | "\(.address) \(.workspace.id)"'
 }
 
-# One page at a time per workspace: the focus decides which window gets the tab.
+# ALT+B comes from the user, so only a page has to wait.
+if [ -n "$page" ]; then
+	# Pages queue here, so that the pause is still fresh when the focus moves.
+	exec 8>"${XDG_RUNTIME_DIR:-/tmp}/open-page.lock"
+	if ! flock -w 300 8; then
+		notify-send 'Page not opened, others are waiting' "$page" || true
+		die "not opened, other pages are still waiting: $page"
+	fi
+	status=0
+	"$(dirname -- "$(realpath -- "$0")")/user-idle" wait --timeout 120 || status=$?
+	if [ "$status" -eq 1 ]; then
+		notify-send 'Page not opened, you were busy' "$page" || true
+		die "not opened, the user is busy: $page"
+	fi
+	# Any other status means the input state is unknown: open the page anyway.
+fi
+
+# ALT+B can run while a page waits above. Below, one call at a time per
+# workspace: the focus decides which window gets the tab.
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/open-page-$workspace.lock"
 flock -w 60 9 || die 'another open-page is still running'
 
@@ -99,10 +120,10 @@ if [ -n "$target" ]; then
 	focus "$target"
 	[ -n "$page" ] || exit 0
 	sleep 0.3 # Firefox has to notice the focus before it picks a window
-	firefox --new-tab "$page" >/dev/null 2>&1 9>&- || die 'firefox --new-tab failed'
+	firefox --new-tab "$page" >/dev/null 2>&1 8>&- 9>&- || die 'firefox --new-tab failed'
 	sleep 0.5
 else
-	setsid firefox --new-window ${page:+"$page"} >/dev/null 2>&1 9>&- &
+	setsid firefox --new-window ${page:+"$page"} >/dev/null 2>&1 8>&- 9>&- &
 	for _ in $(seq 120); do
 		sleep 0.25
 		target=$(windows | awk -v old="$before" 'index(old, $1) == 0 { print $1; exit }')

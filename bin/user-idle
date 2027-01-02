@@ -1,0 +1,76 @@
+#!/bin/sh
+# Tell whether someone is using the keyboard or mouse, so that a program can
+# wait before it takes the focus.
+set -eu
+
+usage() {
+	cat <<'USAGE'
+Usage: user-idle wait [--timeout S]   wait for 3 s without input (default: 30)
+       user-idle mark | clear         called by hypridle, see hypridle.conf
+
+Exit status of wait: 0 idle, 1 still in use after S seconds, 2 usage,
+3 unknown because hypridle does not report it.
+USAGE
+}
+
+state=${XDG_RUNTIME_DIR:-/tmp}/user-idle
+
+# The newest hypridle of this user. Running several is not supported.
+watcher() { pgrep -n -u "$(id -u)" -x hypridle; }
+
+# The pid in the file shows which hypridle wrote it: a file left behind by one
+# that died while the user was idle must not count.
+is_idle() { [ "$(cat "$state.idle" 2>/dev/null)" = "$1" ]; }
+
+case ${1:-} in
+mark)
+	# hypridle does not wait for its commands, so clear can run before this is
+	# done. It then removes the pending file, and nothing is marked idle. Only
+	# the first millisecond, before the file exists, is not covered.
+	watcher >"$state.pending"
+	cp -- "$state.pending" "$state.seen" 2>/dev/null || exit 0
+	mv -- "$state.pending" "$state.idle" 2>/dev/null || exit 0
+	;;
+clear) rm -f -- "$state.pending" "$state.idle" ;;
+wait)
+	shift
+	timeout=30
+	if [ $# -eq 2 ] && [ "$1" = --timeout ]; then
+		timeout=$2
+		shift 2
+	fi
+	case $timeout in
+	'' | *[!0-9]* | 0?* | ??????*) set -- invalid ;;
+	esac
+	if [ $# -gt 0 ]; then
+		usage >&2
+		exit 2
+	fi
+	if ! pid=$(watcher); then
+		echo 'user-idle: hypridle is not running' >&2
+		exit 3
+	fi
+	# Also true just after hypridle started, until the first pause.
+	if [ "$(cat "$state.seen" 2>/dev/null)" != "$pid" ]; then
+		echo 'user-idle: hypridle has not reported yet, is its config loaded?' >&2
+		exit 3
+	fi
+	end=$(($(date +%s) + timeout))
+	until is_idle "$pid"; do
+		if ! kill -0 "$pid" 2>/dev/null; then
+			echo 'user-idle: hypridle stopped' >&2
+			exit 3
+		fi
+		if [ "$(date +%s)" -ge "$end" ]; then
+			printf 'user-idle: still in use after %s s\n' "$timeout" >&2
+			exit 1
+		fi
+		sleep 0.2
+	done
+	;;
+-h | --help) usage ;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac
