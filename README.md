@@ -14,6 +14,19 @@ git clone https://github.com/tobiaguiar08/dotfiles ~/.config/dotfiles
 `install.sh` links the configs into `$HOME` and lists the programs that are
 missing. It installs nothing and never replaces an existing file.
 
+## Layout
+
+| To change | Look in |
+| --- | --- |
+| Workspace of the browser or of opened pages | `hypr/workspaces.conf` |
+| Key bindings, window rules, programs, look | `hypr/config/`, one file per topic |
+| When a tool may take the focus | `tools/focus/`, and the pause in `hypr/hypridle.conf` |
+| How pages open in the browser | `tools/browser/` |
+| One program | the directory with its name; zsh also has `zshrc` and `p10k.zsh` |
+
+Every file in `tools/*/` is a command that `install.sh` links into
+`~/.local/bin`. Hyprland 0.53 reads only `hypr/hyprland.conf`.
+
 ## Settings for one machine
 
 `hypr/machines/<hostname>.lua` holds the monitor layout of one PC. A PC without

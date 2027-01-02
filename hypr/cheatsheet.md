@@ -1,6 +1,6 @@
 # Hyprland + mouseless cheat sheet
 
-ALT = Alt key. Bindings source of truth: `~/.config/hypr/hyprland.lua` (0.53.3: `hyprland.conf`).
+ALT = Alt key. Bindings source of truth: `~/.config/hypr/config/keybindings.lua` (0.53.3: `hyprland.conf`).
 In Hyprland, ALT+/ shows a live, searchable list of every binding.
 
 ## Getting in and out
@@ -21,7 +21,7 @@ In Hyprland, ALT+/ shows a live, searchable list of every binding.
 | ALT+Space | Launcher (fuzzel) |
 | ALT+E | File manager, terminal (yazi) |
 | ALT+SHIFT+E | File manager, GUI (Nautilus) |
-| ALT+B | Firefox on workspace 5: focus its window, or open one (Hyprland 0.53: always a new window) |
+| ALT+B | Firefox on its workspace (`workspaces.conf`): focus its window, or open one (Hyprland 0.53: always a new window) |
 | ALT+V | Clipboard history |
 | ALT+/ | Keybinding list (pick one to run it) |
 | ALT+SHIFT+/ | This cheat sheet in nvim (:q to close) |

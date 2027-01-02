@@ -3,8 +3,8 @@
 # Open a page in the browser window of one workspace.
 set -euo pipefail
 
-# Command, and start of the window class. Also set in hypr/hyprland.lua and
-# hypr/hyprland.conf.
+# Command, and start of the window class. Also set in hypr/config/programs.lua
+# and hypr/hyprland.conf.
 readonly BROWSER=firefox
 
 usage() {
@@ -18,7 +18,8 @@ or refuses. Starting a new window can take seconds, and typing during that
 time can still be interrupted.
 Without a page: focus that Firefox window, or open one.
 
-  --workspace N  workspace 1-9 (default: $OPEN_PAGE_WORKSPACE, else 6)
+  --workspace N  workspace 1-9 (default: $OPEN_PAGE_WORKSPACE, else
+                 workspace_pages in hypr/workspaces.conf)
   -h, --help     show this help
 USAGE
 }
@@ -36,7 +37,7 @@ notice() {
 }
 
 repo=$(dirname -- "$(realpath -- "$0")")/../..
-workspace=${OPEN_PAGE_WORKSPACE:-6}
+workspace=${OPEN_PAGE_WORKSPACE:-}
 page=
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -57,6 +58,12 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+if [ -z "$workspace" ]; then
+	config=$repo/hypr/workspaces.conf
+	# shellcheck disable=SC2016 # the $ is part of the file format
+	workspace=$(sed -nE 's/^\$workspace_pages[[:space:]]*=[[:space:]]*([1-9])[[:space:]]*$/\1/p' "$config")
+	[ -n "$workspace" ] || die "no valid workspace_pages in $config"
+fi
 case $workspace in
 [1-9]) ;;
 *) die "workspace must be a number from 1 to 9, got: $workspace" 2 ;;
@@ -144,7 +151,7 @@ else
 	done
 	[ -n "$target" ] || die 'no Firefox window appeared within 30 s'
 	# If Firefox restores several windows at once, this is the first one.
-	# The window rule in hypr/hyprland.lua decides where it opens, so place it here.
+	# The window rule in hypr/config/rules.lua decides where it opens, so place it here.
 	dispatch "hl.dsp.window.move({ workspace = '$workspace', window = 'address:$target' })"
 	sleep 1 # a new window takes the focus a moment after it appears
 	[ -n "$page" ] || focus "$target"

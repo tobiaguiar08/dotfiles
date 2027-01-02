@@ -2,7 +2,7 @@
 # Searchable list of every Hyprland keybinding, generated live from the running config.
 # Pick a line and press Enter to run it.
 
-# hyprland.lua labels each bind in its description; older configs report the dispatcher.
+# config/keybindings.lua labels each bind in its description; older configs report the dispatcher.
 if [ "${HYPR_CONFIG_LANG:-}" = lua ]; then
     action='.description'
 else
