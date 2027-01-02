@@ -97,6 +97,13 @@ class Desktop:
     def wait_for_instances(self, count: int) -> None:
         self._ready(lambda: self._pids() if len(self._pids()) == count else [])
 
+    def wait_until(self, holds: Callable[[], bool]) -> None:
+        end = time.monotonic() + _DEADLINE
+        while not holds():
+            if time.monotonic() > end:
+                raise TimeoutError("the awaited state did not come")
+            time.sleep(0.02)
+
     def freeze(self, pid: int) -> None:
         os.kill(pid, signal.SIGSTOP)
         self._frozen.append(pid)

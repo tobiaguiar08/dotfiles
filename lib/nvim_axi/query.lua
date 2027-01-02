@@ -38,6 +38,7 @@ for _, buffer in ipairs(vim.api.nvim_list_bufs()) do
   local path = vim.api.nvim_buf_get_name(buffer)
   if options.buflisted and options.buftype == "" and path ~= "" then
     table.insert(buffers, {
+      number = buffer,
       path = path,
       filetype = options.filetype,
       loaded = vim.api.nvim_buf_is_loaded(buffer),

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from axi.command import CommandError, select, shorten
 from axi.toon import Document, Row
+from nvim_axi.check import Checked
 from nvim_axi.instances import Found, Instance
 from nvim_axi.server import Buffer, Diagnostic, Severity
 
@@ -21,6 +22,7 @@ def home(found: Found, extra: Sequence[str]) -> Document:
     rows = [_instance_row(instance) for instance in found.instances]
     hints = [
         "Run `nvim-axi diagnostics <target>` for the problems, all instances without a target",
+        "Run `nvim-axi check <target>` after an edit on disk, for fresh problems",
         "Run `nvim-axi lsp <target>` for the language server of each file",
     ]
     total = len(rows) + len(found.unreadable)
@@ -61,6 +63,7 @@ def diagnostics(
     limit: int,
     full: bool,
     extra: Sequence[str],
+    proven: bool = False,
 ) -> Document:
     path = _resolve(file) if file else None
     buffers = [
@@ -92,16 +95,37 @@ def diagnostics(
         hints.append("Add `--severity hint` to see every severity")
     if not full and any(shorten(item.message) != item.message for _, item in shown):
         hints.append("Add `--full` to see the complete messages")
+    if any(buffer.differs_from_disk() for _, buffer in buffers):
+        hints.append("Run `nvim-axi check <target>` to read changed files again")
     return {
         "count": f"{len(shown)} of {len(items)} diagnostics",
         "open_files": len(buffers),
         "total": ", ".join(f"{severities[level]} {level.name.lower()}" for level in Severity),
         "diagnostics": select(rows, (*DIAGNOSTIC_FIELDS, *extra)),
-        **({} if items else {"note": _NO_PROOF}),
+        **({} if items or proven else {"note": _NO_PROOF}),
         **_unreliable(buffers),
         **_not_seen(found),
         **({"help": hints} if hints else {}),
     }
+
+
+def open_numbers(instance: Instance, file: str | None) -> list[int]:
+    path = _resolve(file) if file else None
+    numbers = [item.number for item in instance.state.buffers if _is_file(item.path, path)]
+    if not numbers:
+        raise CommandError(
+            f"{file or 'no file'} is {'not ' if file else ''}open in {instance.place.target}",
+            ["Run `nvim-axi lsp` for the open files"],
+        )
+    return numbers
+
+
+def unconfirmed(checked: Checked) -> Document:
+    rows: list[Row] = [
+        {"file": _shown(item.path), "client": item.client, "reason": item.reason}
+        for item in checked.unconfirmed
+    ]
+    return {"confirmed": checked.confirmed, "unconfirmed": rows}
 
 
 def _diagnostic_row(instance: Instance, item: Diagnostic, *, full: bool) -> Row:

@@ -15,7 +15,7 @@ from axi.command import CommandError
 
 ANSWER_TIMEOUT = 3.0
 _SOCKET_NAME = re.compile(r"nvim\.([0-9]+)\.[0-9]+")
-_QUERY = Path(__file__).with_name("query.lua").read_text(encoding="utf-8")
+QUERY = Path(__file__).with_name("query.lua").read_text(encoding="utf-8")
 
 
 class Severity(IntEnum):
@@ -27,6 +27,7 @@ class Severity(IntEnum):
 
 @dataclass(frozen=True, slots=True)
 class Buffer:
+    number: int
     path: str
     filetype: str
     loaded: bool
@@ -119,8 +120,17 @@ def _is_listening(path: Path) -> bool:
 
 
 def read_state(server: Server) -> State:
-    quoted = _QUERY.replace("'", "''")
-    expression = f"luaeval('(function()\n{quoted}\nend)()')"
+    reply = evaluate(server, QUERY, "{}")
+    try:
+        return parse_state(reply)
+    except (ValueError, KeyError, TypeError) as err:
+        raise NoAnswer("nvim sent a reply that cannot be read") from err
+
+
+def evaluate(server: Server, source: str, argument: str) -> dict[str, Any]:
+    """Run Lua that returns a JSON object. It sees `argument`, in Vim script, as `arg`."""
+    quoted = source.replace("'", "''")
+    expression = f"luaeval('(function(arg)\n{quoted}\nend)(_A)', {argument})"
     try:
         reply = subprocess.run(
             ["nvim", "--server", server.socket, "--remote-expr", expression],
@@ -135,12 +145,13 @@ def read_state(server: Server) -> State:
     except subprocess.CalledProcessError as err:
         raise NoAnswer("nvim could not run the query") from err
     try:
-        return _parse(json.loads(reply.stdout.decode(errors="surrogateescape")))
-    except (ValueError, KeyError, TypeError) as err:
+        answer: dict[str, Any] = json.loads(reply.stdout.decode(errors="surrogateescape"))
+    except ValueError as err:
         raise NoAnswer("nvim sent a reply that cannot be read") from err
+    return answer
 
 
-def _parse(reply: dict[str, Any]) -> State:
+def parse_state(reply: dict[str, Any]) -> State:
     return State(
         cwd=reply["cwd"],
         tmux=reply["tmux"],

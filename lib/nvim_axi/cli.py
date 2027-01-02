@@ -2,11 +2,21 @@
 
 from argparse import Namespace
 from collections.abc import Sequence
+from dataclasses import replace
 
-from axi.command import Parser, UsageError, extra_fields, identity, not_empty, positive
+from axi.command import (
+    CommandError,
+    Parser,
+    UsageError,
+    extra_fields,
+    identity,
+    not_empty,
+    positive,
+)
 from axi.toon import Document
 from nvim_axi import views
-from nvim_axi.instances import discover
+from nvim_axi.check import check
+from nvim_axi.instances import Found, discover, only_one
 from nvim_axi.server import Severity
 from nvim_axi.version import VERSION
 
@@ -40,6 +50,25 @@ proof. An edit on disk counts only after nvim has read the file again; files
 that wait for this are listed.
 {_NOTES}"""
 
+_CHECK_EPILOG = f"""\
+examples:
+  nvim-axi check work:3
+  nvim-axi check work:3 --file src/main.c
+
+Run it after an edit on disk. nvim reads the changed files again, and every
+language server gets the text anew. A result counts only if the server says that
+it is for this text. Exit status 1 if one is missing: then the list is not
+complete, whatever it shows. Files with unsaved changes are left alone.
+
+Some servers send an old list first, so the last one counts once nothing new
+came for 0.3 s; a server that pauses longer can still mislead. Not covered:
+linters that are not language servers, and results that a server only computes
+when a file is saved.
+
+Covers open files, not the project: a change in a header does not check the
+files that include it, unless they are open too.
+{_NOTES}"""
+
 _LSP_EPILOG = f"""\
 examples:
   nvim-axi lsp
@@ -61,14 +90,32 @@ def _home(options: Namespace) -> Document:
 
 
 def _diagnostics(options: Namespace) -> Document:
+    return _problems(discover().narrow(options.target), options)
+
+
+def _problems(found: Found, options: Namespace, *, proven: bool = False) -> Document:
     return views.diagnostics(
-        discover().narrow(options.target),
+        found,
         file=options.file,
         least=Severity[options.severity.upper()],
         limit=options.limit,
         full=options.full,
         extra=options.fields,
+        proven=proven,
     )
+
+
+def _check(options: Namespace) -> Document:
+    instance = only_one(discover().narrow(options.target), options.target)
+    numbers = views.open_numbers(instance, options.file)
+    checked = check(instance.server, instance.state, numbers, options.timeout)
+    complete = checked.confirmed > 0 and not checked.unconfirmed
+    found = Found([replace(instance, state=checked.state)], [], 0)
+    document = {**views.unconfirmed(checked), **_problems(found, options, proven=complete)}
+    if complete:
+        return document
+    reason = "some results are missing" if checked.confirmed else "nothing was confirmed"
+    raise CommandError(f"{reason}, so this list does not prove the files are fine", data=document)
 
 
 def _lsp(options: Namespace) -> Document:
@@ -90,20 +137,20 @@ def _parser() -> Parser:
     )
     diagnostics.set_defaults(show=_diagnostics)
     diagnostics.add_argument("target", nargs="?", metavar="TARGET", help=_TARGET_HELP)
-    diagnostics.add_argument(
-        "--severity",
-        choices=[level.name.lower() for level in Severity],
-        default="warn",
-        help="the least severe to list (default: warn)",
+    _add_problem_flags(diagnostics)
+
+    checker = commands.add_parser(
+        "check",
+        help="read changed files again and wait for fresh problems",
+        description="Let nvim read changed files again, and list the problems of the new text.",
+        epilog=_CHECK_EPILOG,
     )
-    diagnostics.add_argument(
-        "--file", type=not_empty, metavar="FILE", help="only this file, which must be open"
+    checker.set_defaults(show=_check)
+    checker.add_argument("target", metavar="TARGET", help=_TARGET_HELP.partition(" (")[0])
+    checker.add_argument(
+        "--timeout", type=positive, default=30, metavar="S", help="seconds to wait (default: 30)"
     )
-    diagnostics.add_argument(
-        "--limit", type=positive, default=100, metavar="N", help="rows to list (default: 100)"
-    )
-    diagnostics.add_argument("--full", action="store_true", help="do not shorten long messages")
-    _add_fields(diagnostics, views.DIAGNOSTIC_EXTRA, dest="fields")
+    _add_problem_flags(checker)
 
     lsp = commands.add_parser(
         "lsp",
@@ -114,6 +161,23 @@ def _parser() -> Parser:
     lsp.set_defaults(show=_lsp)
     lsp.add_argument("target", nargs="?", metavar="TARGET", help=_TARGET_HELP)
     return parser
+
+
+def _add_problem_flags(parser: Parser) -> None:
+    parser.add_argument(
+        "--severity",
+        choices=[level.name.lower() for level in Severity],
+        default="warn",
+        help="the least severe to list (default: warn)",
+    )
+    parser.add_argument(
+        "--file", type=not_empty, metavar="FILE", help="only this file, which must be open"
+    )
+    parser.add_argument(
+        "--limit", type=positive, default=100, metavar="N", help="rows to list (default: 100)"
+    )
+    parser.add_argument("--full", action="store_true", help="do not shorten long messages")
+    _add_fields(parser, views.DIAGNOSTIC_EXTRA, dest="fields")
 
 
 def _add_fields(parser: Parser, available: Sequence[str], dest: str) -> None:

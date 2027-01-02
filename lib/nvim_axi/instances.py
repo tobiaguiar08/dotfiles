@@ -34,6 +34,7 @@ class Place:
 
 @dataclass(frozen=True, slots=True)
 class Instance:
+    server: Server
     place: Place
     state: State
 
@@ -83,6 +84,13 @@ class Found:
         )
 
 
+def only_one(found: Found, target: str) -> Instance:
+    if len(found.instances) > 1:
+        names = ", ".join(item.place.target for item in found.instances)
+        raise UsageError(f"{target} holds several nvim instances", [f"Choose one of: {names}"])
+    return found.instances[0]
+
+
 def discover() -> Found:
     servers, stale = find_servers()
     with ThreadPoolExecutor(max_workers=max(len(servers), 1)) as pool:
@@ -109,7 +117,7 @@ def discover() -> Found:
             pane for pid in ui_pids[server.pid] for pane in panes.get(ttys.get(pid, ""), [])
         ]
         if isinstance(reply, State):
-            instances.append(Instance(_place(server.pid, shown_in, reply, panes), reply))
+            instances.append(Instance(server, _place(server.pid, shown_in, reply, panes), reply))
         else:
             unreadable.append(Unreadable(Place(server.pid, shown_in), str(reply)))
     return Found(instances, unreadable, stale, problem)
