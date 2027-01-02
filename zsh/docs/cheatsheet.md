@@ -37,6 +37,13 @@ Use `zhelp` or `zdocs` to open this cheatsheet in a rendered pager. If `vless` i
 | `la` | rich all-files listing |
 | `lt` | rich two-level tree view |
 
+In every picker:
+
+| Key | Action |
+| --- | --- |
+| `Alt-J` / `Alt-K` | scroll the preview by a line |
+| `Ctrl-F` / `Ctrl-B` | scroll the preview by a page |
+
 ## Read and page files
 
 | Command | Use when |
