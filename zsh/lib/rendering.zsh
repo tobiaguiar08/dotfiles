@@ -1,6 +1,6 @@
 # Rendering helpers for interactive shells.
 # Core tool detection lives in rendering-core.zsh.
-# Pager-oriented helpers live in rendering-pager.zsh.
+# The lesspipe setup lives in rendering-pager.zsh.
 
 if [[ ! -o interactive ]]; then
   return 0

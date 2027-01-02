@@ -19,8 +19,7 @@ programs if not. `cat` and `tree` also use the plain program for flags that they
 do not know. `rawls`, `rawcat` and `rawtree` always do.
 
 `cat file | less` has no color on purpose: color codes in every pipe would end
-up in `grep`, `sed` and saved files. `vless`, `chelp`, `rgp` and `vlog` page with
-color. They return the status of the command, not of the pager.
+up in `grep`, `sed` and saved files.
 
 `less` shows archives and other formats through `lesspipe`, unless `LESSOPEN` is
 already set. `ZSH_RENDER_DISABLE_LESSPIPE=1`, set before zsh starts, turns
