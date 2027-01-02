@@ -35,6 +35,12 @@ nvim read the file again and waits for results about the new text. The Python
 code needs 3.12; `python3 -m pytest` tests it with its own nvim and tmux, and
 `python3 -m pytest tests/axi` tests one area.
 
+To install these dotfiles on a clean Ubuntu and run every test there:
+
+```sh
+docker build -f tests/install/Dockerfile -t dotfiles-test . && docker run --rm --init dotfiles-test
+```
+
 ## Settings for one machine
 
 `hypr/machines/<hostname>.lua` holds the monitor layout of one PC. A PC without

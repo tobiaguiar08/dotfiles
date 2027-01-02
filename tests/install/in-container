@@ -1,0 +1,40 @@
+#!/bin/sh
+# Install on a clean home, use what was installed, then run every test.
+set -eu
+
+fail() {
+	printf 'FAILED: %s\n' "$1" >&2
+	exit 1
+}
+
+./install.sh
+[ "$(./install.sh | tail -n 1)" = 'links unchanged' ] || fail 'the second install changed something'
+
+for tool in tools/*/*; do
+	name=${tool##*/}
+	[ "$(command -v "$name")" = "$HOME/.local/bin/$name" ] || fail "$name is not in PATH"
+	"$name" --help >/dev/null || fail "$name --help"
+done
+
+work=$(mktemp -d)
+trap 'tmux kill-server 2>/dev/null; rm -rf -- "$work"' EXIT
+export XDG_RUNTIME_DIR="$work" TMUX_TMPDIR="$work"
+tmux new-session -d -s work || fail 'tmux does not start with the installed config'
+errors=$(tmux source-file "$HOME/.tmux.conf" 2>&1) || fail "tmux.conf: $errors"
+tmux send-keys -t work 'nvim --clean README.md' Enter
+tries=50
+until nvim-axi lsp | grep -F README.md; do
+	tries=$((tries - 1))
+	[ "$tries" -gt 0 ] || fail 'nvim-axi does not find nvim in tmux'
+	sleep 0.2
+done
+
+# At the same time: the areas share nothing.
+areas='tests/axi tests/install tests/nvim/check tests/nvim/test_*.py'
+for area in $areas; do
+	log=$work/$(printf '%s' "$area" | tr / _)
+	(python3 -m pytest -q -p no:cacheprovider "$area" >"$log" 2>&1 || : >"$log.failed") &
+done
+wait
+cat "$work"/tests_*
+[ -z "$(find "$work" -name '*.failed')" ] || fail 'tests'

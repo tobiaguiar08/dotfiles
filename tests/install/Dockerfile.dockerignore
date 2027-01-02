@@ -1,0 +1,7 @@
+.git
+.local
+**/__pycache__
+.*_cache
+hypr/machine.*
+zsh/workspaces.json
+nvim/.local
