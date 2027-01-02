@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Show the monitors, windows and key bindings of the running Hyprland."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+
+from hypr_axi.version import VERSION
+
+if sys.argv[1:] in (["-v"], ["-V"], ["--version"]):
+    print(VERSION)
+else:
+    from axi.command import run
+    from hypr_axi.cli import main
+
+    run(main)

@@ -23,6 +23,7 @@ missing. It installs nothing and never replaces an existing file.
 | When a tool may take the focus | `tools/focus/`, and the pause in `hypr/hypridle.conf` |
 | How pages open in the browser | `tools/browser/` |
 | What agents see of nvim (`nvim-axi`) | `lib/nvim_axi/`, one file per concern |
+| What agents see of Hyprland (`hypr-axi`) | `lib/hypr_axi/`, one file per concern |
 | Output and errors of agent commands | `lib/axi/` |
 | One program | the directory with its name; zsh also has `zshrc` and `p10k.zsh` |
 
@@ -31,9 +32,10 @@ Every file in `tools/*/` is a command that `install.sh` links into
 
 `nvim-axi` shows agents the language servers and problems of every running
 nvim, by tmux window. After an edit on disk, `nvim-axi check work:3` lets that
-nvim read the file again and waits for results about the new text. The Python
-code needs 3.12; `python3 -m pytest` tests it with its own nvim and tmux, and
-`python3 -m pytest tests/axi` tests one area.
+nvim read the file again and waits for results about the new text. `hypr-axi`
+shows them the monitors, windows, key bindings and config errors. The Python
+code needs 3.12; `python3 -m pytest` tests it with its own nvim, tmux and a
+fake Hyprland, and `python3 -m pytest tests/axi` tests one area.
 
 To install these dotfiles on a clean Ubuntu and run every test there:
 
