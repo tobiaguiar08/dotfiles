@@ -7,3 +7,7 @@ window#waybar { background: rgba(26, 27, 38, 0.92); color: #c0caf5; }
 #custom-launcher, #custom-help { color: #7aa2f7; }
 #custom-power { color: #f7768e; }
 #custom-launcher:hover, #custom-help:hover, #custom-power:hover, #pulseaudio:hover, #network:hover { background: #24283b; }
+#custom-pomo { padding: 0 12px; margin-right: 8px; color: #1a1b26; background: #7aa2f7; }
+#custom-pomo.break { background: #9ece6a; }
+#custom-pomo.paused { color: #e0af68; background: #24283b; }
+#custom-pomo.overdue, #custom-pomo.unreadable { background: #f7768e; }
