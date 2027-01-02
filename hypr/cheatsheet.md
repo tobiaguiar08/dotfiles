@@ -21,7 +21,7 @@ In Hyprland, ALT+/ shows a live, searchable list of every binding.
 | ALT+Space | Launcher (fuzzel) |
 | ALT+E | File manager, terminal (yazi) |
 | ALT+SHIFT+E | File manager, GUI (Nautilus) |
-| ALT+B | Firefox |
+| ALT+B | Firefox on workspace 5: focus its window, or open one (Hyprland 0.53: always a new window) |
 | ALT+V | Clipboard history |
 | ALT+/ | Keybinding list (pick one to run it) |
 | ALT+SHIFT+/ | This cheat sheet in nvim (:q to close) |

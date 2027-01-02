@@ -59,6 +59,8 @@ for dir in clangd dunst ghostty hypr nvim waybar zsh; do
 	link "$repo/$dir" "$HOME/.config/$dir"
 done
 
+link "$repo/bin/open-page" "$HOME/.local/bin/open-page"
+
 # Settings of this PC, picked by host name.
 machine=$(uname -n)
 machine=${machine%%.*}
@@ -87,7 +89,7 @@ need() {
 
 need shell zsh git fzf direnv zoxide eza 'bat|batcat' 'fd|fdfind' rg jq python3
 need terminal tmux nvim clangd yazi
-need desktop Hyprland waybar dunst fuzzel ghostty hypridle hyprlock wlogout \
+need desktop firefox flock Hyprland waybar dunst fuzzel ghostty hypridle hyprlock wlogout \
 	flameshot grim slurp wl-paste cliphist notify-send playerctl pavucontrol nc
 
 # These are cloned, not packaged.

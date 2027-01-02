@@ -15,7 +15,7 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 local terminal    = "ghostty"
 local fileManager = "ghostty -e yazi"
 local guiFiles    = "nautilus"
-local browser     = "firefox"
+local browser     = "open-page --workspace 5" -- focuses the window there, or opens one
 local launcher    = "fuzzel"
 local mod         = "ALT"
 local scripts     = "~/.config/hypr/scripts/" -- expanded by the shell that runs the command
@@ -108,6 +108,15 @@ for _, leaf in ipairs({ "windows", "workspaces", "fade" }) do
     hl.animation({ leaf = leaf, enabled = true, speed = 3, bezier = "default" })
 end
 
+---------- Window rules ----------
+-- Firefox opens on 5 however it is started. open-page moves its own window
+-- to 6 afterwards, so pages opened by tools stay apart from browsing.
+hl.window_rule({
+    name      = "firefox-workspace",
+    match     = { class = "^(firefox.*)$" },
+    workspace = "5",
+})
+
 ---------- Keybindings ----------
 -- keybinds-help.sh shows each label and runs the picked entry through runBind,
 -- because "hyprctl binds" no longer reports what a bind does.
@@ -130,7 +139,7 @@ run(mod .. " + Return", scripts .. "tmux-menu.sh terminal")
 run(mod .. " + Space", launcher)
 run(mod .. " + E", fileManager)
 run(mod .. " + SHIFT + E", guiFiles)
-run(mod .. " + B", browser)
+bind(mod .. " + B", "firefox", hl.dsp.exec_cmd(browser))
 run(mod .. " + slash", scripts .. "keybinds-help.sh")
 run(mod .. " + SHIFT + slash", terminal .. " -e nvim ~/.config/hypr/cheatsheet.md")
 run(mod .. " + W", scripts .. "tmux-menu.sh")

@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# bash for pipefail: a failed hyprctl must not read as "no window".
+# Open a page in the Firefox window of one workspace.
+set -euo pipefail
+
+usage() {
+	cat <<'USAGE'
+Usage: open-page [--workspace N] [URL|FILE]
+
+With a page: open it as a new tab in the Firefox window on workspace N, or in
+a new window there if it has none, then give the focus back.
+Without a page: focus that Firefox window, or open one.
+
+  --workspace N  workspace 1-9 (default: $OPEN_PAGE_WORKSPACE, else 6)
+  -h, --help     show this help
+USAGE
+}
+
+die() {
+	printf 'open-page: %s\n' "$1" >&2
+	exit "${2:-1}"
+}
+
+workspace=${OPEN_PAGE_WORKSPACE:-6}
+page=
+while [ $# -gt 0 ]; do
+	case $1 in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	--workspace)
+		[ $# -ge 2 ] || die '--workspace needs a number from 1 to 9' 2
+		workspace=$2
+		shift
+		;;
+	-*) die "unknown option: $1 (valid: --workspace N, --help)" 2 ;;
+	*)
+		[ -z "$page" ] && [ -n "$1" ] || die 'expected at most one page' 2
+		page=$1
+		;;
+	esac
+	shift
+done
+case $workspace in
+[1-9]) ;;
+*) die "workspace must be a number from 1 to 9, got: $workspace" 2 ;;
+esac
+case $page in
+'' | *://*) ;;
+*)
+	[ -f "$page" ] || die "no such file: $page"
+	page=$(realpath -- "$page")
+	page=file://$(jq -rn --arg path "$page" '$path | split("/") | map(@uri) | join("/")')
+	;;
+esac
+
+# Older releases read hyprland.conf and do not know the dispatchers used below.
+if hyprctl version -j | jq -e '.version | split(".") | map(tonumber) < [0, 55]' >/dev/null; then
+	echo 'open-page: Hyprland before 0.55, Firefox picks the window' >&2
+	exec firefox ${page:+--new-tab "$page"}
+fi
+
+# hyprctl exits 0 when a dispatch fails and prints the reason instead of "ok".
+dispatch() {
+	local reply
+	reply=$(hyprctl dispatch "$1")
+	[ "$reply" = ok ] || die "hyprctl dispatch $1: $reply"
+}
+focus() { dispatch "hl.dsp.focus({ window = 'address:$1' })"; }
+
+# Address and workspace of every Firefox window, last used first.
+windows() {
+	hyprctl clients -j | jq -r 'map(select((.class | test("^firefox"; "i")) and .title != "Picture-in-Picture"))
+		| sort_by(.focusHistoryID)[] | "\(.address) \(.workspace.id)"'
+}
+
+# One page at a time per workspace: the focus decides which window gets the tab.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/open-page-$workspace.lock"
+flock -w 60 9 || die 'another open-page is still running'
+
+# An empty workspace has no active window to go back to.
+previous=$(hyprctl activewindow -j | jq -r '.address // empty')
+previous_workspace=$(hyprctl activeworkspace -j | jq -r .id)
+give_focus_back() {
+	if [ -n "$previous" ]; then
+		focus "$previous"
+	else
+		dispatch "hl.dsp.focus({ workspace = '$previous_workspace' })"
+	fi
+}
+# In a subshell, so that a window closed meanwhile does not change the status.
+[ -z "$page" ] || trap '(give_focus_back) || true' EXIT
+
+before=$(windows)
+target=$(awk -v ws="$workspace" '$2 == ws { print $1; exit }' <<<"$before")
+
+if [ -n "$target" ]; then
+	focus "$target"
+	[ -n "$page" ] || exit 0
+	sleep 0.3 # Firefox has to notice the focus before it picks a window
+	firefox --new-tab "$page" >/dev/null 2>&1 9>&- || die 'firefox --new-tab failed'
+	sleep 0.5
+else
+	setsid firefox --new-window ${page:+"$page"} >/dev/null 2>&1 9>&- &
+	for _ in $(seq 120); do
+		sleep 0.25
+		target=$(windows | awk -v old="$before" 'index(old, $1) == 0 { print $1; exit }')
+		[ -z "$target" ] || break
+	done
+	[ -n "$target" ] || die 'no Firefox window appeared within 30 s'
+	# If Firefox restores several windows at once, this is the first one.
+	# The window rule in hyprland.lua decides where it opens, so place it here.
+	dispatch "hl.dsp.window.move({ workspace = '$workspace', window = 'address:$target' })"
+	sleep 1 # a new window takes the focus a moment after it appears
+	[ -n "$page" ] || focus "$target"
+fi
