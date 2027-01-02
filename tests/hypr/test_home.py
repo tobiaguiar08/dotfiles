@@ -1,6 +1,6 @@
 """The view without a command."""
 
-from support.hyprland import Computer, Session, monitor, window
+from support.hyprland import Computer, Session, monitor, window, workspace
 
 
 def test_home_names_the_command_first(computer: Computer, session: Session) -> None:
@@ -28,13 +28,19 @@ monitors[4]{monitor,state,visible_workspace,focused}:
 
 def test_windows_are_counted_by_workspace(computer: Computer, session: Session) -> None:
     session.answers["j/workspaces"] = [
-        {"id": 2, "name": "2", "monitor": "left"},
-        {"id": 1, "name": "1", "monitor": "left"},
+        workspace("2", "left"),
+        workspace("special:magic", "left"),
+        workspace("10", "left"),
+        workspace("1", "left"),
     ]
-    session.answers["j/clients"] = [window("0x1", 2, 0), window("0x2", 2, 1)]
+    session.answers["j/clients"] = [
+        window("0x1", 2, 0),
+        window("0x2", 2, 1),
+        window("0x3", "special:magic", 2),
+    ]
     output = computer.axi().output
-    assert 'count: "1 monitors, 2 windows"' in output
-    assert '  "1",left,0\n  "2",left,2\n' in output
+    assert 'count: "1 monitors, 3 windows"' in output
+    assert '  "1",left,0\n  "2",left,2\n  "10",left,0\n  "special:magic",left,1\n' in output
 
 
 def test_no_config_error(computer: Computer, session: Session) -> None:

@@ -18,7 +18,9 @@ class Monitor:
 
 @dataclass(frozen=True, slots=True)
 class Workspace:
-    id: int
+    # The number as text, or the name of one without a number. A numbered one can
+    # have another name.
+    key: str
     name: str
     monitor: str
 
@@ -27,7 +29,7 @@ class Workspace:
 class Window:
     address: str
     workspace: str
-    workspace_id: int
+    workspace_key: str
     program: str
     title: str
     pid: int
@@ -58,10 +60,15 @@ def _monitor(item: Fields) -> Monitor:
 
 def read_workspaces(hyprland: Hyprland) -> list[Workspace]:
     workspaces = [
-        Workspace(item.number("id"), item.text("name"), item.text("monitor"))
+        Workspace(item.text("address"), item.text("name"), item.text("monitor"))
         for item in hyprland.objects("workspaces")
     ]
-    return sorted(workspaces, key=lambda workspace: workspace.id)
+    return sorted(workspaces, key=lambda workspace: _by_number(workspace.key))
+
+
+def _by_number(key: str) -> tuple[bool, int, str]:
+    """Those without a number last."""
+    return (False, int(key), "") if key.isdecimal() else (True, 0, key)
 
 
 def read_windows(hyprland: Hyprland) -> list[Window]:
@@ -71,7 +78,11 @@ def read_windows(hyprland: Hyprland) -> list[Window]:
     windows = [_window(item, focused) for item in hyprland.objects("clients")]
     return sorted(
         windows,
-        key=lambda window: (window.workspace_id, window.focus_order < 0, window.focus_order),
+        key=lambda window: (
+            _by_number(window.workspace_key),
+            window.focus_order < 0,
+            window.focus_order,
+        ),
     )
 
 
@@ -80,7 +91,7 @@ def _window(item: Fields, focused: str | None) -> Window:
     return Window(
         address=item.text("address"),
         workspace=workspace.text("name"),
-        workspace_id=workspace.number("id"),
+        workspace_key=workspace.text("address"),
         program=item.text("class"),
         title=item.text("title"),
         pid=item.number("pid"),

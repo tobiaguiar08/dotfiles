@@ -15,7 +15,7 @@ BIND_FIELDS = ("key", "label")
 BIND_EXTRA = ("submap", "works_when_locked", "dispatcher")
 
 # The workspaces that have a key. They exist for Hyprland only while in use.
-_UNUSED = {str(number): number for number in range(1, 10)}
+_UNUSED = {str(number): str(number) for number in range(1, 10)}
 
 
 def home(
@@ -24,7 +24,7 @@ def home(
     windows: Sequence[Window],
     config_errors: Sequence[str],
 ) -> Document:
-    counts = Counter(window.workspace_id for window in windows)
+    counts = Counter(window.workspace_key for window in windows)
     monitor_rows: list[Row] = [
         {
             "monitor": monitor.name,
@@ -38,7 +38,7 @@ def home(
         {
             "workspace": workspace.name,
             "monitor": workspace.monitor,
-            "windows": counts[workspace.id],
+            "windows": counts[workspace.key],
         }
         for workspace in workspaces
     ]
@@ -76,8 +76,8 @@ def windows(
     full: bool,
     extra: Sequence[str],
 ) -> Document:
-    wanted = None if workspace is None else _workspace_id(workspace, workspaces)
-    shown = [window for window in found if wanted in (None, window.workspace_id)]
+    wanted = None if workspace is None else _workspace_key(workspace, workspaces)
+    shown = [window for window in found if wanted in (None, window.workspace_key)]
     rows = [_window_row(window, full=full) for window in shown]
     return {
         "count": f"{len(shown)} of {len(found)} windows",
@@ -85,10 +85,10 @@ def windows(
     }
 
 
-def _workspace_id(text: str, workspaces: Sequence[Workspace]) -> int:
+def _workspace_key(text: str, workspaces: Sequence[Workspace]) -> str:
     """A workspace can have a name that is not its number."""
-    named = {workspace.name: workspace.id for workspace in workspaces}
-    numbered = {str(workspace.id): workspace.id for workspace in workspaces}
+    named = {workspace.name: workspace.key for workspace in workspaces}
+    numbered = {workspace.key: workspace.key for workspace in workspaces}
     known = {**_UNUSED, **numbered, **named}
     if text not in known:
         raise UsageError(f"no workspace {text!r}", [f"workspaces: {', '.join(known)}"])

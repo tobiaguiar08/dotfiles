@@ -12,11 +12,22 @@ from support.command import Result, run
 _Object = dict[str, Any]
 
 
+def _place(key: str, name: str | None = None) -> _Object:
+    """A workspace, as the other answers refer to it. Only some have a number."""
+    special = key.startswith("special:")
+    place = {"address": key, "type": "special" if special else "normal", "name": name or key}
+    return {**place, "id": int(key)} if key.isdecimal() else place
+
+
+def workspace(key: str, monitor: str, name: str | None = None) -> _Object:
+    return {"id": None, **_place(key, name), "monitor": monitor}
+
+
 def monitor(name: str, x: int, workspace: str, **changes: object) -> _Object:
     return {
         "name": name,
         "x": x,
-        "activeWorkspace": {"id": 1, "name": workspace},
+        "activeWorkspace": _place(workspace),
         "specialWorkspace": {"name": ""},
         "focused": False,
         "dpmsStatus": True,
@@ -25,10 +36,12 @@ def monitor(name: str, x: int, workspace: str, **changes: object) -> _Object:
     }
 
 
-def window(address: str, workspace: int, order: int, **changes: object) -> _Object:
+def window(
+    address: str, place: int | str, order: int, name: str | None = None, **changes: object
+) -> _Object:
     return {
         "address": address,
-        "workspace": {"id": workspace, "name": str(workspace)},
+        "workspace": _place(str(place), name),
         "class": "editor",
         "title": "notes",
         "pid": 42,
@@ -63,7 +76,7 @@ class Session:
         directory.mkdir(parents=True)
         self.answers: dict[str, object] = {
             "j/monitors all": [monitor("left", 0, "1", focused=True)],
-            "j/workspaces": [{"id": 1, "name": "1", "monitor": "left"}],
+            "j/workspaces": [workspace("1", "left")],
             "j/clients": [],
             "j/activewindow": {},
             "j/binds": [],

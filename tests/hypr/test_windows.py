@@ -1,6 +1,6 @@
 import pytest
 
-from support.hyprland import Computer, Session, window
+from support.hyprland import Computer, Session, window, workspace
 
 
 def test_last_used_first_in_each_workspace(computer: Computer, session: Session) -> None:
@@ -34,10 +34,8 @@ def test_only_one_workspace(computer: Computer, session: Session) -> None:
 
 
 def test_workspace_by_name(computer: Computer, session: Session) -> None:
-    session.answers["j/workspaces"] = [{"id": -98, "name": "special:magic", "monitor": "left"}]
-    session.answers["j/clients"] = [
-        {**window("0x1", 1, 0), "workspace": {"id": -98, "name": "special:magic"}}
-    ]
+    session.answers["j/workspaces"] = [workspace("special:magic", "left")]
+    session.answers["j/clients"] = [window("0x1", "special:magic", 0)]
     result = computer.axi("windows", "--workspace", "special:magic")
     assert (result.status, "count: 1 of 1 windows" in result.output) == (0, True)
 
@@ -65,10 +63,8 @@ def test_more_columns(computer: Computer, session: Session) -> None:
 def test_renamed_workspace_keeps_its_number(
     computer: Computer, session: Session, name: str
 ) -> None:
-    session.answers["j/workspaces"] = [{"id": 12, "name": "web", "monitor": "left"}]
-    session.answers["j/clients"] = [
-        {**window("0x1", 12, 0), "workspace": {"id": 12, "name": "web"}}
-    ]
+    session.answers["j/workspaces"] = [workspace("12", "left", name="web")]
+    session.answers["j/clients"] = [window("0x1", 12, 0, name="web")]
     output = computer.axi("windows", "--workspace", name).output
     assert "count: 1 of 1 windows" in output
 
