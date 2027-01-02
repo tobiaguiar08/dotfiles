@@ -16,8 +16,6 @@ Use `zhelp` or `zdocs` to open this cheatsheet in a rendered pager. If `vless` i
 
 | Command / Shortcut | Action |
 | --- | --- |
-| `Ctrl-G` | open Goose session picker |
-| `gsp` | Goose session picker |
 | `Ctrl-]` | open tmux session picker |
 | `tsp` | tmux session picker |
 
