@@ -2,7 +2,6 @@
 
 import fcntl
 import os
-import signal
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -10,6 +9,7 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 from axi.command import CommandError
+from axi.stopping import cleaned_up
 
 # Takes what to tell the user: a title and a detail. Raises if the answer is no.
 Ask = Callable[[str, str], AbstractContextManager[None]]
@@ -70,8 +70,14 @@ def _request(program: Path, title: str, detail: str) -> None:
         )
     except OSError as err:
         raise CommandError(f"nothing changed, cannot ask the user: {err}") from err
-    with _take_back_when_stopped(process):
-        _, message = process.communicate()
+    with cleaned_up():
+        try:
+            _, message = process.communicate()
+        except BaseException:
+            # Take the question back: accepting it would do nothing.
+            process.terminate()
+            process.wait()
+            raise
     if process.returncode == 0:
         return
     if process.returncode in _REFUSALS:
@@ -80,22 +86,3 @@ def _request(program: Path, title: str, detail: str) -> None:
     raise CommandError(
         f"nothing changed, focus-request exited with {process.returncode}: {message.strip()}"
     )
-
-
-@contextmanager
-def _take_back_when_stopped(process: subprocess.Popen[str]) -> Iterator[None]:
-    """Close the question with this command. Accepting it would do nothing."""
-
-    def stop(number: int, _frame: object) -> None:
-        raise SystemExit(128 + number)
-
-    previous = {number: signal.signal(number, stop) for number in (signal.SIGTERM, signal.SIGHUP)}
-    try:
-        yield
-    except BaseException:
-        process.terminate()
-        process.wait()
-        raise
-    finally:
-        for number, handler in previous.items():
-            signal.signal(number, handler)
