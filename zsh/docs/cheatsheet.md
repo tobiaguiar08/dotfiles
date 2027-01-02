@@ -63,14 +63,6 @@ In every picker:
 | `vlog <file...>` | highlighted log viewing |
 | `command ... | vlog -` | highlight piped log text |
 
-## Neovim workspace helpers
-
-| Command | Action |
-| --- | --- |
-| `vwork [files...]` | open Neovim with workspace layout |
-| `vzsh` | edit this zsh config in the workspace layout |
-| `vnvim` | edit Neovim config in the workspace layout |
-
 ## Rendering rules of thumb
 
 - `cat file | less` is intentionally not auto-rendered
