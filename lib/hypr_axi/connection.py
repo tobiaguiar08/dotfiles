@@ -47,6 +47,12 @@ class Fields:
             raise self._unknown(f"no true or false in {name!r}")
         return value
 
+    def texts(self, name: str) -> list[str]:
+        value = self._values.get(name)
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise self._unknown(f"no list of texts in {name!r}")
+        return value
+
     def inner(self, name: str) -> "Fields":
         return Fields(self._request, self._values.get(name))
 

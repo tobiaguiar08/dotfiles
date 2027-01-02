@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,7 @@ def window(
         "pid": 42,
         "floating": False,
         "fullscreen": 0,
+        "grouped": [],
         "focusHistoryID": order,
         **changes,
     }
@@ -85,6 +87,8 @@ class Session:
             "reload": "ok",
         }
         self.requests: list[str] = []
+        # What a request does before it is answered.
+        self.effects: dict[str, Callable[[], None]] = {}
         self._listener = socket.socket(socket.AF_UNIX)
         self.path = directory / ".socket.sock"
         self._waiting: list[socket.socket] = []
@@ -103,6 +107,7 @@ class Session:
                 request = connection.recv(4096).decode()
                 if request:
                     self.requests.append(request)
+                    self.effects.get(request, lambda: None)()
                     answer = self.answers.get(request, "unknown request")
                     text = answer if isinstance(answer, str) else json.dumps(answer)
                     connection.sendall(text.encode())
@@ -136,8 +141,18 @@ class Session:
 class Computer:
     def __init__(self, directory: Path) -> None:
         self._directory = directory
+        # Without hypridle, nobody knows whether the user types.
+        programs = directory / "bin"
+        programs.mkdir()
+        (programs / "pgrep").write_text("#!/bin/sh\nexit 1\n")
+        (programs / "pgrep").chmod(0o755)
         private = {k: v for k, v in os.environ.items() if not k.startswith("HYPRLAND")}
-        self._env = {**private, "XDG_RUNTIME_DIR": str(directory), "HOME": str(directory)}
+        self._env = {
+            **private,
+            "XDG_RUNTIME_DIR": str(directory),
+            "HOME": str(directory),
+            "PATH": f"{programs}:{os.environ['PATH']}",
+        }
         self._sessions: list[Session] = []
 
     def start(self, name: str) -> Session:

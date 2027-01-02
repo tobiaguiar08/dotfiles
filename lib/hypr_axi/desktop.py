@@ -1,5 +1,6 @@
 """The parts of Hyprland's answers that the commands use."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from hypr_axi.connection import Fields, Hyprland
@@ -36,6 +37,8 @@ class Window:
     floating: bool
     fullscreen: bool
     focused: bool
+    # The addresses of its tabs, when it is one of several in the same place.
+    group: Sequence[str]
     # 0 had the focus last, also when an empty workspace has it now. Negative: never.
     focus_order: int
 
@@ -98,5 +101,6 @@ def _window(item: Fields, focused: str | None) -> Window:
         floating=item.flag("floating"),
         fullscreen=item.number("fullscreen") > 0,
         focused=item.text("address") == focused,
+        group=item.texts("grouped"),
         focus_order=item.number("focusHistoryID"),
     )

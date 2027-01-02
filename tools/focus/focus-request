@@ -3,8 +3,8 @@
 # Ask whether a program may take the keyboard focus now.
 set -euo pipefail
 
-# The user has this long to pause or answer. Callers that queue on focus.lock
-# must wait longer than this.
+# The user has this long to pause or answer. A caller that wants its turn on
+# focus.lock must wait longer than this.
 readonly PATIENCE=120
 
 usage() {
