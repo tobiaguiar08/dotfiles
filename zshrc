@@ -66,7 +66,4 @@ fi
 # Powerlevel10k customization
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 
-# pi plan-metadata guard: install git hooks into the current repo
-alias pi-guard-init="$HOME/.pi/agent/plan-metadata/install-hooks.sh"
-
 (( ${+commands[direnv]} )) && emulate zsh -c "$(direnv hook zsh)"
