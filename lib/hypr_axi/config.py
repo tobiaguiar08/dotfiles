@@ -37,17 +37,21 @@ def _without_details(lines: Iterable[str]) -> list[str]:
 def config_file(process: Path, version: tuple[int, ...]) -> Path:
     try:
         arguments = os.fsdecode((process / "cmdline").read_bytes()).split("\0")
-        variables = os.fsdecode((process / "environ").read_bytes()).split("\0")
+        environment = os.fsdecode((process / "environ").read_bytes()).split("\0")
     except OSError as err:
         raise CommandError(f"cannot see how Hyprland was started: {err.strerror}") from err
     for option, value in pairwise(arguments):
         if option in ("-c", "--config"):
             return process / "cwd" / value
-    directory = Path.home() / ".config"
-    for variable in variables:
-        name, _, value = variable.partition("=")
-        elsewhere = name == "XDG_CONFIG_HOME" and value and Path(value) != directory
-        if elsewhere or name == "HYPRLAND_CONFIG":
+    # Its own variables: the caller can have another home.
+    variables = dict(item.split("=", 1) for item in environment if "=" in item)
+    directory = Path(variables.get("HOME") or Path.home()) / ".config"
+    moved = {
+        "HYPRLAND_CONFIG": "HYPRLAND_CONFIG" in variables,
+        "XDG_CONFIG_HOME": Path(variables.get("XDG_CONFIG_HOME") or directory) != directory,
+    }
+    for name, is_moved in moved.items():
+        if is_moved:
             raise CommandError(f"cannot tell which config Hyprland reads, {name} is set")
     return directory / "hypr" / ("hyprland.lua" if version >= (0, 55) else "hyprland.conf")
 

@@ -61,9 +61,11 @@ def test_program_and_file_of_the_running_hyprland(
     ("version", "name"), [((0, 53, 3), "hyprland.conf"), ((0, 57, 2), "hyprland.lua")]
 )
 def test_default_file(tmp_path: Path, version: tuple[int, ...], name: str) -> None:
-    default = Path.home() / ".config"
-    started = process(tmp_path, "--watchdog-fd", "4", XDG_CONFIG_HOME=str(default))
-    assert config_file(started, version) == default / "hypr" / name
+    # The home of Hyprland, not that of the caller.
+    started = process(
+        tmp_path, "--watchdog-fd", "4", HOME="/home/x", XDG_CONFIG_HOME="/home/x/.config"
+    )
+    assert config_file(started, version) == Path("/home/x/.config/hypr") / name
 
 
 @pytest.mark.parametrize("option", ["-c", "--config"])
