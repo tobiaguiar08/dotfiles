@@ -198,7 +198,7 @@ run_action() {
 }
 
 pick_and_run() {
-  local output query selected item_id item_kind display
+  local output query selected item_id item_kind
   local -a lines=()
 
   output=$(list_candidates | fzf \
@@ -221,7 +221,7 @@ pick_and_run() {
 
   [[ -n "$selected" ]] || return 1
 
-  IFS=$'\t' read -r item_id item_kind display <<< "$selected"
+  IFS=$'\t' read -r item_id item_kind _ <<< "$selected"
   run_action "$item_kind" "$item_id" "$query"
 }
 

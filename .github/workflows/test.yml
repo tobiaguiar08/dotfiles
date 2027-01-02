@@ -26,7 +26,7 @@ jobs:
       - run: mypy
       - run: pyright
       - name: shellcheck
-        run: git grep -lE '^#!.*\b(ba)?sh$' -- ':!zsh/bin' | xargs shellcheck
+        run: git grep -lE '^#!.*\b(ba)?sh$' | xargs shellcheck
 
   test:
     runs-on: ubuntu-24.04
