@@ -43,6 +43,7 @@ jobs:
           - tests/nvim/check
           - tests/nvim --ignore tests/nvim/check
           - tests/terminal
+          - tests/tmux
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

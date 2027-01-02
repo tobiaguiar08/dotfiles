@@ -25,6 +25,7 @@ missing. It installs nothing and never replaces an existing file.
 | What agents see of nvim (`nvim-axi`) | `lib/nvim_axi/`, one file per concern |
 | What agents see of Hyprland (`hypr-axi`) | `lib/hypr_axi/`, one file per concern |
 | Sessions of coding agents (`agent-sessions`, `Ctrl-G`) | `lib/agent_sessions/`, one adapter per agent |
+| Windows of every tmux server (`tmux-windows`) | `lib/tmux_windows/`, one file per concern |
 | Output and errors of agent commands | `lib/axi/` |
 | How text from outside becomes safe to print | `lib/terminal/` |
 | One program | the directory with its name; zsh also has `zshrc` and `p10k.zsh` |
@@ -39,9 +40,15 @@ shows them the monitors, windows and key bindings. `hypr-axi doctor` lists
 what is wrong with the desktop and how to correct it, and `hypr-axi reload`
 loads the config only if it has no errors. `focus` and `move` act on a window,
 and ask first when that moves the keyboard focus. `shot` saves a picture of a
-visible workspace. The Python
-code needs 3.12; `python3 -m pytest` tests it with its own nvim, tmux and a
-fake Hyprland, and `python3 -m pytest tests/axi` tests one area.
+visible workspace.
+
+`tmux-windows` lists the windows of every tmux server in one fzf list and moves
+the terminal to the one you choose, also to another server. It leaves out a
+server that has this terminal in one of its panes, since tmux would then show
+itself. It does not see that through ssh.
+
+The Python code needs 3.12; `python3 -m pytest` tests it with its own nvim,
+tmux and a fake Hyprland, and `python3 -m pytest tests/axi` tests one area.
 
 To install these dotfiles on a clean Ubuntu and run every test there:
 
