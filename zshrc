@@ -11,11 +11,6 @@ fi
 # Path to your Oh My Zsh installation.
 export ZSH="$HOME/.oh-my-zsh"
 
-# Early user bootstrap that must run before Oh My Zsh/compinit.
-if [ -f "$HOME/.config/zsh/pre-oh-my-zsh.zsh" ]; then
-  source "$HOME/.config/zsh/pre-oh-my-zsh.zsh"
-fi
-
 # Set name of the theme to load
 ZSH_THEME="powerlevel10k/powerlevel10k"
 

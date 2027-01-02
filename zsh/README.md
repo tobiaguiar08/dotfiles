@@ -6,7 +6,6 @@ lists the commands and keys; `zhelp` shows it in the terminal.
 | Path | Content |
 |---|---|
 | `init.zsh` | puts `bin/` on `PATH` and loads every file in `lib/` |
-| `pre-oh-my-zsh.zsh` | what must run before Oh My Zsh sets up completion |
 | `lib/` | one file per feature: functions, aliases and keys |
 | `bin/` | the pickers, bash programs that use fzf |
 
