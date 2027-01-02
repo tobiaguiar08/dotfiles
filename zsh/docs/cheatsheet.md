@@ -16,6 +16,7 @@ Use `zhelp` or `zdocs` to open this cheatsheet in a rendered pager. If `vless` i
 
 | Command / Shortcut | Action |
 | --- | --- |
+| `Ctrl-G` / `asp` | start or continue a session of Claude or Cline |
 | `Ctrl-]` | open tmux session picker |
 | `tsp` | tmux session picker |
 
@@ -31,7 +32,7 @@ Use `zhelp` or `zdocs` to open this cheatsheet in a rendered pager. If `vless` i
 | `la` | rich all-files listing |
 | `lt` | rich two-level tree view |
 
-In every picker:
+In the pickers:
 
 | Key | Action |
 | --- | --- |

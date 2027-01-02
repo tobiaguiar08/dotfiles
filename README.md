@@ -24,6 +24,7 @@ missing. It installs nothing and never replaces an existing file.
 | How pages open in the browser | `tools/browser/` |
 | What agents see of nvim (`nvim-axi`) | `lib/nvim_axi/`, one file per concern |
 | What agents see of Hyprland (`hypr-axi`) | `lib/hypr_axi/`, one file per concern |
+| Sessions of coding agents (`agent-sessions`, `Ctrl-G`) | `lib/agent_sessions/`, one adapter per agent |
 | Output and errors of agent commands | `lib/axi/` |
 | One program | the directory with its name; zsh also has `zshrc` and `p10k.zsh` |
 
