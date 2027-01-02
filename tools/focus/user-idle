@@ -5,11 +5,11 @@ set -eu
 
 usage() {
 	cat <<'USAGE'
-Usage: user-idle wait [--timeout S]   wait for 3 s without input (default: 30)
+Usage: user-idle wait [--timeout S]   wait for a pause in input (default: 30)
        user-idle mark | clear         called by hypridle, see hypridle.conf
 
-Exit status of wait: 0 idle, 1 still in use after S seconds, 2 usage,
-3 unknown because hypridle does not report it.
+hypridle.conf sets how long a pause is. Exit status of wait: 0 idle, 1 still
+in use after S seconds, 2 usage, 3 unknown because hypridle does not report it.
 USAGE
 }
 

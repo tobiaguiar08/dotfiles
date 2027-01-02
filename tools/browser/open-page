@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # bash for pipefail: a failed hyprctl must not read as "no window".
-# Open a page in the Firefox window of one workspace.
+# Open a page in the browser window of one workspace.
 set -euo pipefail
+
+# Command, and start of the window class. Also set in hypr/hyprland.lua and
+# hypr/hyprland.conf.
+readonly BROWSER=firefox
 
 usage() {
 	cat <<'USAGE'
 Usage: open-page [--workspace N] [URL|FILE]
 
 With a page: open it as a new tab in the Firefox window on workspace N, or in
-a new window there if it has none, then give the focus back. Waits up to 2
-minutes for a pause of 3 s in typing and mouse use. Without one, it shows a
-notification, opens nothing and exits with status 1. Starting a new window
-can take seconds, and typing during that time can still be interrupted.
+a new window there if it has none, then give the focus back. It first asks
+focus-request, so it opens nothing and exits with status 1 if the user is busy
+or refuses. Starting a new window can take seconds, and typing during that
+time can still be interrupted.
 Without a page: focus that Firefox window, or open one.
 
   --workspace N  workspace 1-9 (default: $OPEN_PAGE_WORKSPACE, else 6)
@@ -24,6 +28,14 @@ die() {
 	exit "${2:-1}"
 }
 
+# notice TITLE: tell the user about the page; dunst reads markup.
+notice() {
+	local text=${page//&/"&amp;"}
+	text=${text//</"&lt;"}
+	notify-send "$1" "$text" || true
+}
+
+repo=$(dirname -- "$(realpath -- "$0")")/../..
 workspace=${OPEN_PAGE_WORKSPACE:-6}
 page=
 while [ $# -gt 0 ]; do
@@ -61,7 +73,7 @@ esac
 # Older releases read hyprland.conf and do not know the dispatchers used below.
 if hyprctl version -j | jq -e '.version | split(".") | map(tonumber) < [0, 55]' >/dev/null; then
 	echo 'open-page: Hyprland before 0.55, Firefox picks the window' >&2
-	exec firefox ${page:+--new-tab "$page"}
+	exec "$BROWSER" ${page:+--new-tab "$page"}
 fi
 
 # hyprctl exits 0 when a dispatch fails and prints the reason instead of "ok".
@@ -74,25 +86,26 @@ focus() { dispatch "hl.dsp.focus({ window = 'address:$1' })"; }
 
 # Address and workspace of every Firefox window, last used first.
 windows() {
-	hyprctl clients -j | jq -r 'map(select((.class | test("^firefox"; "i")) and .title != "Picture-in-Picture"))
+	hyprctl clients -j | jq -r --arg browser "$BROWSER" 'map(select((.class | test("^" + $browser; "i")) and .title != "Picture-in-Picture"))
 		| sort_by(.focusHistoryID)[] | "\(.address) \(.workspace.id)"'
 }
 
 # ALT+B comes from the user, so only a page has to wait.
 if [ -n "$page" ]; then
 	# Pages queue here, so that the pause is still fresh when the focus moves.
-	exec 8>"${XDG_RUNTIME_DIR:-/tmp}/open-page.lock"
+	exec 8>"${XDG_RUNTIME_DIR:-/tmp}/focus.lock"
+	# Longer than the patience of focus-request, for the page before this one.
 	if ! flock -w 300 8; then
-		notify-send 'Page not opened, others are waiting' "$page" || true
+		notice 'Page not opened, others are waiting'
 		die "not opened, other pages are still waiting: $page"
 	fi
 	status=0
-	"$(dirname -- "$(realpath -- "$0")")/user-idle" wait --timeout 120 || status=$?
-	if [ "$status" -eq 1 ]; then
-		notify-send 'Page not opened, you were busy' "$page" || true
-		die "not opened, the user is busy: $page"
-	fi
-	# Any other status means the input state is unknown: open the page anyway.
+	"$repo/tools/focus/focus-request" 'An agent wants to open a page' "$page" 8>&- || status=$?
+	[ "$status" -ne 1 ] || notice 'Page not opened, you were busy'
+	case $status in
+	0 | 3) ;; # unknown input state: a page is nearly always wanted
+	*) die "not opened: $page" ;;
+	esac
 fi
 
 # ALT+B can run while a page waits above. Below, one call at a time per
@@ -120,10 +133,10 @@ if [ -n "$target" ]; then
 	focus "$target"
 	[ -n "$page" ] || exit 0
 	sleep 0.3 # Firefox has to notice the focus before it picks a window
-	firefox --new-tab "$page" >/dev/null 2>&1 8>&- 9>&- || die 'firefox --new-tab failed'
+	"$BROWSER" --new-tab "$page" >/dev/null 2>&1 8>&- 9>&- || die "$BROWSER --new-tab failed"
 	sleep 0.5
 else
-	setsid firefox --new-window ${page:+"$page"} >/dev/null 2>&1 8>&- 9>&- &
+	setsid "$BROWSER" --new-window ${page:+"$page"} >/dev/null 2>&1 8>&- 9>&- &
 	for _ in $(seq 120); do
 		sleep 0.25
 		target=$(windows | awk -v old="$before" 'index(old, $1) == 0 { print $1; exit }')
@@ -131,7 +144,7 @@ else
 	done
 	[ -n "$target" ] || die 'no Firefox window appeared within 30 s'
 	# If Firefox restores several windows at once, this is the first one.
-	# The window rule in hyprland.lua decides where it opens, so place it here.
+	# The window rule in hypr/hyprland.lua decides where it opens, so place it here.
 	dispatch "hl.dsp.window.move({ workspace = '$workspace', window = 'address:$target' })"
 	sleep 1 # a new window takes the focus a moment after it appears
 	[ -n "$page" ] || focus "$target"

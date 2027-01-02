@@ -59,8 +59,8 @@ for dir in clangd dunst ghostty hypr nvim waybar zsh; do
 	link "$repo/$dir" "$HOME/.config/$dir"
 done
 
-for tool in open-page user-idle; do
-	link "$repo/bin/$tool" "$HOME/.local/bin/$tool"
+for tool in "$repo"/tools/*/*; do
+	link "$tool" "$HOME/.local/bin/${tool##*/}"
 done
 
 # Settings of this PC, picked by host name.
@@ -91,7 +91,7 @@ need() {
 
 need shell zsh git fzf direnv zoxide eza 'bat|batcat' 'fd|fdfind' rg jq python3
 need terminal tmux nvim clangd yazi
-need desktop firefox flock Hyprland waybar dunst fuzzel ghostty hypridle hyprlock wlogout \
+need desktop firefox flock Hyprland waybar dunst dunstify fuzzel ghostty hypridle hyprlock wlogout \
 	flameshot grim slurp wl-paste cliphist notify-send playerctl pavucontrol nc
 
 # These are cloned, not packaged.
