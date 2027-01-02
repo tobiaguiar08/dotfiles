@@ -105,7 +105,7 @@ done <<'EOF'
 EOF
 
 if command -v nvim >/dev/null 2>&1 &&
-	! nvim --clean --headless -c 'if !has("nvim-0.12") | cquit | endif' -c quit >/dev/null 2>&1; then
+	! NVIM_LOG_FILE=/dev/null nvim --clean --headless -c 'if !has("nvim-0.12") | cquit | endif' -c quit >/dev/null 2>&1; then
 	printf 'outdated: nvim, this config needs 0.12 or later\n'
 fi
 
