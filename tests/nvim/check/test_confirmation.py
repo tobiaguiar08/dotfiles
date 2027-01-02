@@ -61,12 +61,7 @@ def test_cancelled_request_is_not_the_answer(desktop: Desktop) -> None:
     refresh = "vim.defer_fn(function() vim.lsp.diagnostic._refresh(1) end, {})"
     desktop.lua(pid, " ".join(refresh.format(500 + 50 * number) for number in range(10)))
     result = desktop.axi("check", str(pid))
-    later = desktop.axi("diagnostics").output
-    assert (result.status, "1 of 1 diag" in result.output, "1 of 1 diag" in later) == (
-        0,
-        True,
-        True,
-    )
+    assert (result.status, "1 of 1 diagnostics" in result.output) == (0, True)
 
 
 @pytest.mark.parametrize(

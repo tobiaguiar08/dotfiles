@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from support.desktop import Desktop
 from support.fake_server import open_file, received, start_check
 
@@ -44,8 +46,9 @@ def test_next_edit_has_a_higher_version(desktop: Desktop) -> None:
     assert received(desktop, pid, "didChange")[0] > received(desktop, pid, "didOpen")[-1]
 
 
-def test_list_is_filled_again_after_a_repeated_check(desktop: Desktop) -> None:
-    pid = open_file(desktop, "ERR bad\n", "{ delay = 300 }")
+@pytest.mark.parametrize("options", ["{ delay = 300 }", "{ delay = 300, pull = true }"])
+def test_list_is_filled_again_after_a_repeated_check(desktop: Desktop, options: str) -> None:
+    pid = open_file(desktop, "ERR bad\n", options)
     desktop.axi("check", str(pid))
     desktop.axi("check", str(pid))
     assert "1 of 1 diagnostics" in desktop.axi("diagnostics").output
