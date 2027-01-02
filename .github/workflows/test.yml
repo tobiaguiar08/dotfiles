@@ -27,3 +27,25 @@ jobs:
       - run: pyright
       - name: shellcheck
         run: git grep -lE '^#!.*\b(ba)?sh$' -- ':!zsh/bin' | xargs shellcheck
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # One job per directory, so that a failure names the area.
+        area:
+          - tests/axi
+          - tests/install
+          - tests/nvim/check
+          - tests/nvim --ignore tests/nvim/check
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install pytest==9.0.2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tmux
+      - run: sudo .github/install-nvim /usr/local
+      - run: python3 -m pytest ${{ matrix.area }}
