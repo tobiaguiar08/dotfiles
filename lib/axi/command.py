@@ -17,13 +17,19 @@ TEXT_LIMIT = 500
 
 
 class CommandError(Exception):
-    """A failure the caller can act on. `help` holds commands that fix it."""
+    """A failure the caller can act on.
+
+    `help` holds commands that fix it, `data` what is known all the same.
+    """
 
     status = 1
 
-    def __init__(self, message: str, help: Sequence[str] = ()) -> None:
+    def __init__(
+        self, message: str, help: Sequence[str] = (), data: toon.Document | None = None
+    ) -> None:
         super().__init__(message)
         self.help = help
+        self.data = data or {}
 
 
 class UsageError(CommandError):
@@ -65,7 +71,7 @@ def run(command: Callable[[Sequence[str]], toon.Document]) -> NoReturn:
         document, status = command(sys.argv[1:]), 0
     except CommandError as err:
         help_lines = {"help": err.help} if err.help else {}
-        document, status = {"error": str(err), **help_lines}, err.status
+        document, status = {"error": str(err), **err.data, **help_lines}, err.status
     except Exception as err:
         traceback.print_exc()
         document, status = {"error": f"internal error: {type(err).__name__}"}, 1
