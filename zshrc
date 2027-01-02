@@ -67,3 +67,10 @@ fi
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 
 (( ${+commands[direnv]} )) && emulate zsh -c "$(direnv hook zsh)"
+
+# Lets agents run commands in shared tmux panes and get the exit code. Last,
+# after the theme and the plugins. "if", so that a PC without it starts with
+# exit code 0.
+if [[ -r ~/projects/tmux-pair/shell/tmux-pair.zsh ]]; then
+  source ~/projects/tmux-pair/shell/tmux-pair.zsh
+fi
