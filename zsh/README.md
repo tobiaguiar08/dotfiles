@@ -1,7 +1,7 @@
 # zsh
 
 What `~/.zshrc` loads on top of Oh My Zsh. [`docs/cheatsheet.md`](docs/cheatsheet.md)
-lists the commands and keys; `zhelp` shows it in the terminal.
+lists the commands and keys.
 
 | Path | Content |
 |---|---|

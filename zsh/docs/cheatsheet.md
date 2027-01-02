@@ -2,15 +2,11 @@
 
 Fast reference for the most useful commands and shortcuts in this config.
 
-## Reload and inspect
+## Reload
 
 ```zsh
 exec zsh
-zhelp
-zdocs
 ```
-
-Use `zhelp` or `zdocs` to open this cheatsheet in a rendered pager. If `vless` is unavailable, they fall back to plain `less -R`.
 
 ## Sessions
 
