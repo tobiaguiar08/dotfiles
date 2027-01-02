@@ -3,8 +3,8 @@
 from collections import deque
 from collections.abc import Iterable, Iterator
 
-from agent_sessions import text
 from agent_sessions.session import Turn
+from terminal import text
 
 TURNS = 40
 

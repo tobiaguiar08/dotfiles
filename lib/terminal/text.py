@@ -1,4 +1,4 @@
-"""Make text from a session safe for the terminal."""
+"""Make text from outside safe for the terminal."""
 
 import re
 

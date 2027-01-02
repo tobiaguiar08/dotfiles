@@ -13,11 +13,12 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from agent_sessions import catalog, preview, text
+from agent_sessions import catalog, preview
 from agent_sessions.adapters import ADAPTERS
 from agent_sessions.launch import launch
 from agent_sessions.picker import Choice, pick
 from agent_sessions.session import Adapter, AgentError
+from terminal import text
 
 _ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*")
 _BY_NAME = {adapter.name: adapter for adapter in ADAPTERS}

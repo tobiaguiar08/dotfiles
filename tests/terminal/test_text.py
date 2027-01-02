@@ -1,6 +1,6 @@
 import pytest
 
-from agent_sessions import text
+from terminal import text
 
 
 @pytest.mark.parametrize(

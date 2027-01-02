@@ -26,6 +26,7 @@ missing. It installs nothing and never replaces an existing file.
 | What agents see of Hyprland (`hypr-axi`) | `lib/hypr_axi/`, one file per concern |
 | Sessions of coding agents (`agent-sessions`, `Ctrl-G`) | `lib/agent_sessions/`, one adapter per agent |
 | Output and errors of agent commands | `lib/axi/` |
+| How text from outside becomes safe to print | `lib/terminal/` |
 | One program | the directory with its name; zsh also has `zshrc` and `p10k.zsh` |
 
 Every file in `tools/*/` is a command that `install.sh` links into

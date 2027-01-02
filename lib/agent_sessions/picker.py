@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from agent_sessions import text
 from agent_sessions.catalog import Catalog
 from agent_sessions.launch import Place
 from agent_sessions.session import AgentError, Session
+from terminal import text
 
 _PLACES = {"": Place.HERE, "ctrl-t": Place.WINDOW, "ctrl-v": Place.SPLIT}
 _KEYS = """\
