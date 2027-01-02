@@ -69,6 +69,8 @@ class Bind:
     label: str
     submap: str
     locked: bool
+    release: bool
+    long_press: bool
     dispatcher: str
     # Bound to a key code or to every key, so the name does not tell which keys.
     unnamed: bool
@@ -90,6 +92,8 @@ def _bind(item: Fields) -> Bind:
         label=item.text("description") or f"no label, runs {dispatcher}",
         submap=item.text("submap"),
         locked=item.flag("locked"),
+        release=item.flag("release"),
+        long_press=item.flag("longPress"),
         dispatcher=dispatcher,
         unnamed=not item.text("key"),
         catch_all=item.flag("catch_all"),

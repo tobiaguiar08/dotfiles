@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show the monitors, windows and key bindings of the running Hyprland."""
+"""Show the monitors, windows, key bindings and problems of the running Hyprland."""
 
 import sys
 from pathlib import Path

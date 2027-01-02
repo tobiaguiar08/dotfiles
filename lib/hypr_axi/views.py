@@ -7,6 +7,7 @@ from axi.command import UsageError, select, shorten
 from axi.toon import Document, Row
 from hypr_axi.binds import Bind, Combination, require_known_key
 from hypr_axi.desktop import Monitor, Window, Workspace
+from hypr_axi.doctor import Problem
 
 WINDOW_FIELDS = ("address", "workspace", "class", "title", "focused")
 WINDOW_EXTRA = ("pid", "floating", "fullscreen")
@@ -47,6 +48,7 @@ def home(
         "workspaces": workspace_rows,
         "config_errors": config_errors,
         "help": [
+            "Run `hypr-axi doctor` for the problems of the desktop and how to correct them",
             "Run `hypr-axi windows --workspace <workspace>` for the windows, all without a flag",
             "Run `hypr-axi binds --key ALT+B` to see what a key does, or if it is free",
         ],
@@ -139,3 +141,10 @@ def _bind_row(bind: Bind, *, full: bool) -> Row:
         "works_when_locked": bind.locked,
         "dispatcher": bind.dispatcher,
     }
+
+
+def doctor(problems: Sequence[Problem]) -> Document:
+    rows: list[Row] = [
+        {"area": item.area, "problem": item.problem, "fix": item.fix} for item in problems
+    ]
+    return {"count": f"{len(rows)} problems", "problems": rows}
