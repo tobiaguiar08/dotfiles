@@ -13,8 +13,6 @@ exec zsh
 | Command / Shortcut | Action |
 | --- | --- |
 | `Ctrl-G` / `asp` | start or continue a session of Claude or Cline |
-| `Ctrl-]` | open tmux session picker |
-| `tsp` | tmux session picker |
 
 ## Navigation
 
